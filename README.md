@@ -62,6 +62,7 @@ remote actually offered rather than failing a call over a preference.
 | Google Pixel 4a (`sunfish`) | Qualcomm SM7150 | — | — | contributed support; not verified here |
 | Ulefone Metal (`metal`) | MediaTek MT6753 (MT6735 family) | digital, via the modem's background-sound player | digital, via `VOICE_DOWNLINK` | working on madOS 8.1 (Android 8.1); verified on live calls, see [MediaTek](#mediatek-mt6735mt6753) |
 | Google Pixel 7 (`panther`) | Google Tensor G2 (gs201), AoC audio DSP | digital, via `incall playback` → `Telephony Tx` | digital, via `tinycap` on the AoC telephony-rx PCM (root) | **working** on LineageOS 24 (Android 17), verified on live VoLTE calls |
+| Samsung Galaxy A03s (`a03s`) | MediaTek MT6765 (legacy MTK voice HAL) | digital, via the modem's background-sound player | digital, via `VOICE_DOWNLINK` | **working** on stock Android 13 (rooted); verified on live calls both ways, see [MediaTek](#mediatek-mt6735mt6753) |
 | Samsung Galaxy S10e (`beyond0lte`) | Exynos 9820, CS47L93 | digital, played into the ABOX in place of the mic | digital, tapped off the ABOX downlink | **working** on LineageOS 23.2, with `abox_pos.ko` |
 | OnePlus 9R (`lemonades`) | Qualcomm SM8250 (`kona`) | digital, via `incall_music` → `Telephony Tx` | digital, via `VOICE_DOWNLINK` / `VOC_REC_DL` | both directions verified on LineageOS 24; see [kona](#oneplus-9r-kona) |
 
@@ -128,6 +129,23 @@ and gives both directions digitally:
   short `Wait(1)` first.
 - **Permissions.** `CAPTURE_AUDIO_OUTPUT` needs the app installed as a
   priv-app, which the Magisk module already does.
+
+**MT6765 works the same way** — verified on a Samsung Galaxy A03s (SM-A037F),
+stock Android 13, rooted.  Its `/vendor/lib64/hw/audio.primary.mt6765.so`
+exports the same `SpeechPcmMixerBGSPlayer`, `AudioALSAPlaybackHandlerVoice` and
+all four `Set_BGS_*` / `Set_SpeechCall_*` parameters, so the MT6735/MT6753
+profile applies unchanged; the chip only gets its own profile entry
+(`MT6765 (MediaTek)`) so it can be tuned separately later.  Live calls were
+confirmed in both directions.  Two notes from that bring-up, in case they recur
+on other MTK phones:
+
+- The capture level reported by the RTP statistics reads **0** during outbound
+  calls even while audio is clearly audible in both directions (the same is
+  already noted above for the Ulefone).  Do not treat that counter as a fault
+  signal — judge by ear, or only when the far end is speaking continuously.
+- Android 13 accepts `VOICE_DOWNLINK` at 16 kHz through the normal `AudioRecord`
+  path, so the hidden-constructor workaround the 8.1 Ulefone needs does not
+  apply.
 
 Tested on live calls, inbound (GSM → SIP) and outbound (SIP → GSM).  Inbound
 audio in both directions was confirmed by the RTP level statistics and by ear;

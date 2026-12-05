@@ -239,6 +239,47 @@ object GsmCallManager {
 
     // ── Call control ────────────────────────────────────
 
+    /** Keep this device's own output quiet for the life of the gateway.
+     *
+     *  The network's early media — the operator's balance warning, then the
+     *  ringback — is already playing through the modem's voice path before
+     *  Telecom ever reports the call, and the app deliberately does not answer
+     *  the call until an extension picks up.  Muting per call therefore cannot
+     *  cover the start of it: by the time a call callback runs, part of the
+     *  notice has been heard (2026-11-30, MT6765).  So the mutes go on when the
+     *  gateway starts and stay on; the caller still hears their own announcement
+     *  from the network, which is where it belongs.
+     *
+     *  Called from [GatewayService] at start, and again whenever a call becomes
+     *  ACTIVE — the HAL reprograms the voice path on that transition and drops
+     *  these with it.  Deliberately absent from [DeviceProfile.halCallParamsRestore]:
+     *  on a gateway there is nothing to restore them for. */
+    fun muteLocalOutput(context: Context) {
+        val params = profile.halLocalMutes
+        if (params.isEmpty()) return
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        try {
+            for (p in params) am.setParameters(p)
+            Log.i(TAG, "Local output muted for the gateway: ${params.joinToString()}")
+        } catch (e: Exception) {
+            Log.w(TAG, "Local output mute failed: ${e.message}")
+        }
+    }
+
+    /** Apply a profile HAL parameter set, logging the outcome.  These go through
+     *  AudioManager because the MediaTek HAL only accepts the Set_* flags that
+     *  way — the ALSA voice controls are overwritten when it programs a path. */
+    private fun applyHalParams(params: List<String>, what: String) {
+        if (params.isEmpty()) return
+        val am = inCallService?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        try {
+            for (p in params) am.setParameters(p)
+            Log.i(TAG, "$what: ${params.joinToString()}")
+        } catch (e: Exception) {
+            Log.w(TAG, "$what failed: ${e.message}")
+        }
+    }
+
     /** Answer a ringing GSM call */
     fun answerCall(call: Call? = activeCall) {
         call?.let {
@@ -615,6 +656,20 @@ object GsmCallManager {
     /** Configure audio for GSM↔SIP bridge using the active device profile. */
     private fun configureAudioBridge() {
         try {
+            // The call is answered: the HAL reprograms the voice path on this
+            // transition, dropping the local-output mutes with it — that is the
+            // ~ms-1s of the far end that used to reach this speaker between the
+            // answer and the bridge.  setParameters() is synchronous through
+            // AudioFlinger into the HAL, so re-asserting it first — ahead of the
+            // mixer discovery below and before any thread is spawned — closes
+            // the gap.  The RTP session applies the full in-call set, uplink
+            // included, once its AudioRecord exists.  A monitor that is already
+            // running keeps the speaker audible instead — that is its purpose.
+            applyHalParams(
+                if (monitoring) profile.halLocalUnmutes else profile.halLocalMutes,
+                if (monitoring) "Answer: local output left audible for the monitor"
+                else "Answer: local output mutes re-asserted",
+            )
             // Run ALSA mixer discovery on first call for diagnostics
             runMixerDiscovery()
 
@@ -696,12 +751,42 @@ object GsmCallManager {
     /** Turn SNOOP's speaker path on or off and re-apply the volumes. */
     fun setMonitoring(am: AudioManager, on: Boolean) {
         monitoring = on
+        // The local-output mutes are what keep the handset quiet for a normal
+        // bridged call; SNOOP wants the call audible, so they come off while it
+        // is on and go back on when it stops (2026-11-30: monitor on, nothing
+        // audible, because the mute was still in place).
+        applyLocalOutput(am, muted = !on)
+        // Snooping is listening on the loudspeaker, so the call has to be routed
+        // there too — the downlink mute being clear only means the earpiece is
+        // allowed to play it.
+        try {
+            inCallService?.setAudioRoute(
+                if (on) android.telecom.CallAudioState.ROUTE_SPEAKER
+                else android.telecom.CallAudioState.ROUTE_EARPIECE
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "Snoop route change failed: ${e.message}")
+        }
         enforceVolumes(am)
+    }
+
+    /** Apply or clear the profile's local-output mutes.  See
+     *  [DeviceProfile.halLocalMutes] and [DeviceProfile.halLocalUnmutes]. */
+    private fun applyLocalOutput(am: AudioManager, muted: Boolean) {
+        val params = if (muted) profile.halLocalMutes else profile.halLocalUnmutes
+        if (params.isEmpty()) return
+        try {
+            for (p in params) am.setParameters(p)
+            Log.i(TAG, if (muted) "Local output muted: ${params.joinToString()}"
+                          else "Local output audible for monitor: ${params.joinToString()}")
+        } catch (e: Exception) {
+            Log.w(TAG, "Local output ${if (muted) "mute" else "unmute"} failed: ${e.message}")
+        }
     }
 
     /** True when the call itself plays on the speaker while snooping, so the
      *  monitor track must carry only the agent (or the caller is heard twice). */
-    val monitorCarriesCallAudio: Boolean get() = profile.silenceLocalAudio
+    val monitorCarriesCallAudio: Boolean get() = profile.monitorCallAudioFromHal
 
     /** Set audio stream volumes for the GSM↔SIP bridge.
      *  Called multiple times: immediately, after delayed route change,
@@ -753,6 +838,12 @@ object GsmCallManager {
         // MSM8930: minimum (1) — speaker silenced by muteVoiceRx via tinymix.
         // Exynos 9820: 80% — no muteVoiceRx, need loud speaker for mic capture.
         // Volume=0 can confuse audio policy into treating call as inactive.
+        // Clear any user mute on the voice stream before setting the in-call
+        // level: a stream muted with ADJUST_MUTE does not reliably unmute from
+        // a positive volume alone.
+        try {
+            am.adjustStreamVolume(AudioManager.STREAM_VOICE_CALL, AudioManager.ADJUST_UNMUTE, 0)
+        } catch (_: SecurityException) {}
         try {
             val vcVol = if (profile.voiceCallVolPercent > 0) {
                 val maxVc = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL)
@@ -785,7 +876,27 @@ object GsmCallManager {
         // for the whole timeout when root had been denied.  That stalls the
         // UI and the service's own callbacks together, since both live in
         // this one process.
+        //
+        // The caller's last frames are still playing through the HAL's voice path
+        // after Telecom reports the call gone, so nothing here clears the
+        // local-output mutes — they are not in halCallParamsRestore for this
+        // profile, and [muteLocalOutput] keeps them on for the life of the
+        // gateway.  That is what stops the tail of a call reaching the speaker.
         Thread({ batchMixerRestore() }, "MixerRestore").start()
+        restoreAudioNow()
+    }
+
+    /** Put the audio stack back for ordinary phone use.  Note that the profile's
+     *  local-output mutes are deliberately not part of this: see
+     *  [muteLocalOutput]. */
+    private fun restoreAudioNow() {
+        // A call that arrived while the settle delay ran owns the audio stack
+        // now; its own setup re-applies everything this would be undoing.
+        val remaining = try { inCallService?.calls.orEmpty() } catch (_: Exception) { emptyList() }
+        if (activeCall != null || remaining.isNotEmpty()) {
+            Log.i(TAG, "Call still up (${remaining.size}) — audio restore skipped")
+            return
+        }
         try {
             inCallService?.let { service ->
                 service.setAudioRoute(CallAudioState.ROUTE_EARPIECE)
@@ -799,7 +910,7 @@ object GsmCallManager {
                     }
                     // In-call HAL parameters (MediaTek): back to the defaults, so
                     // the next ordinary call on this phone has a live earpiece.
-                    for (p in profile.halCallParamsRestore) am.setParameters(p)
+                    applyHalParams(profile.halCallParamsRestore, "HAL call params restored")
 
                     // Unmute voice call stream and restore volume for normal phone use
                     try {
