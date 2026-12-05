@@ -1047,6 +1047,12 @@ class GatewayService : Service() {
     }
 
     private fun startGateway(intent: Intent?) {
+        // The modem's downlink is muted for the life of the gateway, not per
+        // call: the network's early media plays before Telecom reports a call,
+        // so a mute applied when the call arrives still lets the start of it
+        // out of the speaker (2026-11-30, MT6765).  Idempotent, and re-asserted
+        // on every call's ACTIVE transition in GsmCallManager.
+        GsmCallManager.muteLocalOutput(this)
         // Guard: if the gateway is already running (SIP client exists and
         // we're not in stopped state), don't tear it down and restart.
         // This prevents redundant ACTION_START intents (e.g. from the
