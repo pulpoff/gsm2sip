@@ -120,6 +120,61 @@ data class DeviceProfile(
     /** Parameters that put [halCallParams] back for ordinary phone use. */
     val halCallParamsRestore: List<String> = emptyList(),
 
+    /** Parameters that keep this device's own output quiet for the life of the
+     *  gateway.
+     *
+     *  The network's early media arrives on the voice downlink before anyone
+     *  here has answered: the operator's balance warning, then the ringback the
+     *  caller hears.  This app deliberately does not answer an incoming call
+     *  until the SIP side picks up, so with nothing muted the HAL plays all of
+     *  it out of the handset — measured on MT6765 (2026-11-30): the low-balance
+     *  notice came out of the gateway's own speaker.
+     *
+     *  Muting per call cannot cover that: the notice starts before Telecom
+     *  reports the call, and a mute applied at ring-time still lets the first
+     *  part through, then has to be cleared again at teardown (which leaks the
+     *  tail).  On a gateway nothing wants a local speaker at any point, so these
+     *  go on when the gateway starts and stay on; they are re-asserted on the
+     *  ACTIVE transition, where the HAL reprograms the voice path and drops
+     *  them, and are deliberately left out of [halCallParamsRestore].
+     *
+     *  The caller still hears their own announcement from the network, which is
+     *  where it belongs. */
+    val halLocalMutes: List<String> = emptyList(),
+
+    /** [halLocalMutes] undone — the flags that put this device's own output back
+     *  on.
+     *
+     *  The mute is not absolute: SNOOP plays the call on this device's speaker on
+     *  purpose, so monitoring clears the mute that keeps it quiet and restores
+     *  it when it stops.  Which flag that is depends on where the HAL plays call
+     *  audio from — on MediaTek the caller is played by the speech-call path, so
+     *  that is the downlink mute to clear (see [monitorCallAudioFromHal]). */
+    val halLocalUnmutes: List<String> = emptyList(),
+
+    /** Answer the SIP leg as soon as an outgoing GSM call has been dialled,
+     *  instead of waiting for the far end to pick up.
+     *
+     *  The network plays its own audio while the call dials — the ringback, and
+     *  the operator's notice ("your balance is low", "this call is recorded").
+     *  It is on the modem's voice downlink from the moment the call goes out, so
+     *  the capture path has to be running before the answer to hear any of it;
+     *  answering late means the agent hears the server's ringback instead and
+     *  the notice is lost.
+     *
+     *  Off by default: until the far end answers, the SIP side is listening to a
+     *  call that has not connected, which is not what a normal bridge should do.
+     *  A profile turns it on for the HALs whose dial-time audio is worth
+     *  passing on. */
+    val answerSipBeforeGsmAnswer: Boolean = false,
+
+    /** True when the call itself plays on this device's speaker while snooping,
+     *  so the monitor track must carry only the agent (otherwise the caller is
+     *  heard twice: once live from the HAL, once delayed through the capture
+     *  path).  Profiles that clear a downlink mute for monitoring
+     *  ([halLocalUnmutes]) want this on. */
+    val monitorCallAudioFromHal: Boolean = silenceLocalAudio,
+
     /** Re-issue Call.answer() while the call is still ringing.
      *
      *  For modems that refuse ATA until some time after the call has appeared
@@ -502,7 +557,15 @@ data class DeviceProfile(
                 listOf(platform, hw, board, socModel).any { it.contains("mt6735") || it.contains("mt6753") } ||
                 device == "metal" && Build.MANUFACTURER.equals("Ulefone", ignoreCase = true)
 
+            // MediaTek MT6765.  Checked before mt6735Family because the strings
+            // are disjoint, so order is only for readability.
+            val mt6765Family =
+                listOf(platform, hw, board, socModel).any { it.contains("mt6765") }
+
             return when {
+                // Samsung Galaxy A03s (SM-A037F) and other MT6765 phones.
+                mt6765Family -> mt6765()
+
                 // Ulefone Metal and other MT6735/MT6753 phones sharing its audio HAL.
                 mt6735Family -> mt6753()
 
@@ -967,6 +1030,101 @@ data class DeviceProfile(
             // The line between words on the digital source is silence; give it
             // the same patience as the other digital sources.
             captureSilenceFrames = 300,
+            routeChangeDelayMs = 500,
+            appopsPropagationMs = 300,
+        )
+
+        /**
+         * MediaTek MT6765 — verified on a Samsung Galaxy A03s (SM-A037F),
+         * Android 13, on live calls in both directions.
+         *
+         * The same legacy MTK audio HAL as [mt6753], and its vendor library
+         * exports the very pieces that profile depends on:
+         * /vendor/lib64/hw/audio.primary.mt6765.so contains
+         * SpeechPcmMixerBGSPlayer, AudioALSAPlaybackHandlerVoice and all four of
+         * Set_BGS_UL_Mute / Set_BGS_DL_Mute / Set_SpeechCall_UL_Mute /
+         * Set_SpeechCall_DL_Mute.
+         *
+         * Spelled out rather than derived from [mt6753], like the other
+         * profiles: the two chips are expected to drift, and a tweak for the
+         * Ulefone must not change the A03s.  The differences from that profile
+         * are all measured on the A03s and marked below.
+         */
+        fun mt6765() = DeviceProfile(
+            name = "MT6765 (MediaTek)",
+            mixerSetupCmd = "",
+            mixerRestoreCmd = "",
+            mixerIncallMusicCmd = "",
+            mixerVerifyCmd = "",
+            halCallParams = listOf(
+                "Set_BGS_UL_Mute=0",        // injected audio reaches the caller
+                "Set_BGS_DL_Mute=1",        // ... and no longer plays on the earpiece
+                "Set_SpeechCall_UL_Mute=1", // handset microphone out of the call
+                "Set_SpeechCall_DL_Mute=1", // caller no longer plays on the earpiece
+            ),
+            halCallParamsRestore = listOf(
+                // Uplink only.  The downlink mutes belong to [halLocalMutes] and
+                // stay on for the life of the gateway; clearing them at teardown
+                // is what let the tail of a call out of the speaker.
+                "Set_BGS_UL_Mute=1",
+                "Set_SpeechCall_UL_Mute=0",
+            ),
+            // Nothing the modem plays reaches this device's own speaker, from
+            // the moment the gateway starts.  See [halLocalMutes].
+            halLocalMutes = listOf(
+                "Set_BGS_DL_Mute=1",
+                "Set_SpeechCall_DL_Mute=1",
+            ),
+            // SNOOP listens on this device's speaker on purpose.  The caller is
+            // played by the HAL itself — the state a phone is in during an
+            // ordinary call — so the speech-call downlink is the mute to clear;
+            // the BGS downlink stays muted, because the agent's audio is
+            // injected there and would otherwise be heard twice (live, and again
+            // delayed through the capture path).  See [halLocalUnmutes].
+            halLocalUnmutes = listOf(
+                "Set_SpeechCall_DL_Mute=0",
+            ),
+            // The caller is on the speaker through the HAL while snooping, so
+            // the monitor track carries the agent alone.
+            monitorCallAudioFromHal = true,
+            // The network's dial-time audio is on the voice downlink here —
+            // ringback and the operator's notices — and the agent should hear
+            // it, so the SIP leg is answered as soon as the call goes out.
+            answerSipBeforeGsmAnswer = true,
+            musicVolPercent = 20,
+            // Digital both ways: pass the audio through untouched, as on the
+            // other digital profiles.
+            captureGain = 1,
+            playbackGain = 1,
+            noiseGateThreshold = 0,
+            echoGateThreshold = 300,
+            doubleTalkRatio = 1.5f,
+            requireSpeakerMode = false,
+            incallMusicParam = "",
+            voiceDownlinkWorks = true,
+            // Presumably the BGS data is scaled by STREAM_VOICE_CALL's volume
+            // (not measured), so keep it at maximum; the earpiece is silenced
+            // separately by Set_SpeechCall_DL_Mute.
+            voiceCallVolPercent = 100,
+            // STREAM_VOICE_CALL: the stream type verified to reach the BGS player.
+            playbackUsage = AudioAttributes.USAGE_VOICE_COMMUNICATION,
+            // The modem sends its first RING ~1.6 s after the call appears and
+            // answers ATA with +CME ERROR: 604 before that.
+            answerRetry = true,
+            playbackLeaksIntoCapture = false,
+            playbackFadeIn = false,
+            // The line between words on the digital source is silence; give it
+            // the same patience as the other digital sources.
+            captureSilenceFrames = 300,
+            // ... but do not act on it: this HAL's voice downlink is the only
+            // source that carries the caller, and the alternatives
+            // (VOICE_RECOGNITION, MIC, VOICE_COMMUNICATION) read silence.  With
+            // the inherited 6s patience a call that opened on dead air retired
+            // the working source before either party spoke, exhausted the list,
+            // and left capture disabled for the rest of the call — the caller
+            // kept hearing the SIP party and the SIP party heard nothing
+            // (2026-11-30).  See [silenceFallback].
+            silenceFallback = false,
             routeChangeDelayMs = 500,
             appopsPropagationMs = 300,
         )
