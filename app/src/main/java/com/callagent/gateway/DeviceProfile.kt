@@ -498,6 +498,11 @@ data class DeviceProfile(
                 // sdmmagpiep = SM7150-AC/P (Poco X3 NFC reports "SDMMAGPIE").
                 socMachine in setOf("talos", "sdmmagpie", "sdmmagpiep", "magpie") ||
                 socId in setOf("355", "365", "366")
+            
+            val sdm660Family =
+                listOf(board, hw, platform, socModel).any { it.contains("sdm660") } ||
+                socMachine in setOf("SDM636") ||
+                socId in setOf("345")
 
             // MediaTek MT6735/MT6753 family.  The platform string is the MT6753's
             // own ("mt6753"), while Build.HARDWARE reports the family ("mt6735");
@@ -546,7 +551,8 @@ data class DeviceProfile(
                     device == "surya" || device == "karna" ||
                     device == "sunfish" || board == "sunfish" || hw == "sunfish" ->
                     sm6150()
-
+                sdm660Family ||
+					device == "whyred" -> sm6150()
                 // Google Tensor G2 (Pixel 7 / 7 Pro / 7a).  An exact match on
                 // the platform name: the SoC is Samsung-derived but the audio
                 // runs on Google's AoC DSP, and the other Tensor generations
