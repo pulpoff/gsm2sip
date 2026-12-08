@@ -572,6 +572,10 @@ data class DeviceProfile(
                     ) ->
                     kona()
 
+                // Motorola Edge+ 2023 / Snapdragon 8 Gen 2 (SM8550)
+                platform == "kalama" || socModel.contains("sm8550") ->
+                    kalama()
+
                 // Generic Qualcomm — try incall_music, skip WCD9304-specific controls
                 hw.contains("qcom") || hw.contains("qualcomm") ->
                     genericQualcomm()
@@ -1465,6 +1469,35 @@ data class DeviceProfile(
             doubleTalkRatio = 1.5f,
             requireSpeakerMode = true,
             muteUplinkMic = true,
+            incallMusicParam = "incall_music_enabled",
+            voiceDownlinkWorks = true,
+            playbackToTelephonyTx = true,
+            incallMusicBeforeTrack = true,
+            playbackStereo = true,
+            playbackLowLatency = false,
+            routeChangeDelayMs = 500,
+            appopsPropagationMs = 300,
+        )
+        /**
+         * Motorola Edge+ 2023 — Snapdragon 8 Gen 2 (Kalama / SM8550).
+         *
+         * Uses Android's dedicated incall_music_uplink output route.
+         * No Kona-specific mixer controls: those controls are not present
+         * on the Kalama audio HAL.
+         */
+        fun kalama() = DeviceProfile(
+            name = "Kalama (SM8550)",
+            mixerSetupCmd = "",
+            mixerRestoreCmd = "",
+            mixerIncallMusicCmd = "",
+            mixerVerifyCmd = "",
+            musicVolPercent = 100,
+            captureGain = 1,
+            playbackGain = 1,
+            noiseGateThreshold = 350,
+            echoGateThreshold = 300,
+            doubleTalkRatio = 1.5f,
+            requireSpeakerMode = true,
             incallMusicParam = "incall_music_enabled",
             voiceDownlinkWorks = true,
             playbackToTelephonyTx = true,
