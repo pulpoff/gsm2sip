@@ -19,6 +19,7 @@ import android.util.Log
  */
 data class DeviceProfile(
     val name: String,
+    val a10Bridge: Boolean = false,
 
     // ── Mixer commands (executed via RootShell) ──
 
@@ -513,6 +514,8 @@ data class DeviceProfile(
                 // Samsung Galaxy S4 Mini (MSM8930 / WCD9304)
                 board.contains("msm8930") || hw.contains("qcom") && model.contains("gt-i919") ->
                     msm8930()
+
+                A10Bridge.matches(model, device, hw, Build.DISPLAY) -> a10Cvh1()
 
                 // Samsung Galaxy S10e Exynos (Exynos 9820)
                 board.contains("exynos9820") || hw.contains("exynos") && model.contains("sm-g970") ->
@@ -1509,6 +1512,17 @@ data class DeviceProfile(
             voiceDownlinkWorks = false,
             routeChangeDelayMs = 500,
             appopsPropagationMs = 300,
+        )
+
+        // The stock audio HAL owns CALLFWD and its mixer paths. No raw mixer writes.
+        fun a10Cvh1() = genericExynos().copy(
+            name = "Galaxy A10 CVH1 (Samsung CALLFWD)", a10Bridge = true,
+            primeCaptureBeforePlayback = false,
+            mixerSetupCmd = "", mixerRestoreCmd = "", mixerVerifyCmd = "",
+            mixerIncallMusicCmd = "", incallMusicParam = "",
+            requireSpeakerMode = false, silenceFallback = false,
+            captureGain = 1, playbackGain = 1, noiseGateThreshold = 0,
+            voiceDownlinkWorks = true, playbackLeaksIntoCapture = false, audioRouteSettleDelayMs = 200L,
         )
 
         /** Generic Samsung Exynos — minimal mixer, rely on Android APIs */
