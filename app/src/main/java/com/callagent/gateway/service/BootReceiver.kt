@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import com.callagent.gateway.RootShell
+import com.callagent.gateway.recoverA10Audio
 
 /**
  * Auto-starts the gateway service on device boot.
@@ -25,7 +26,11 @@ class BootReceiver : BroadcastReceiver() {
         ) {
             Log.i(TAG, "${intent.action} received, checking config...")
             val locked = intent.action == Intent.ACTION_LOCKED_BOOT_COMPLETED
-            if (!locked) com.callagent.gateway.Storage.migrate(context)
+            if (!locked) {
+                com.callagent.gateway.Storage.migrate(context)
+                // An older A10 build's recovery state becomes available after unlock.
+                if (!GatewayService.running) recoverA10Audio(context)
+            }
             if (intent.action == Intent.ACTION_BOOT_COMPLETED && GatewayService.running) {
                 // Already started at LOCKED_BOOT_COMPLETED, before the unlock.
                 // That start had no UI to come from, so the service has no
