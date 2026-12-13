@@ -24,7 +24,7 @@ object Storage {
     const val GATEWAY = "gateway"
 
     /** Every SharedPreferences file the app owns, for [migrate]. */
-    val PREF_FILES = listOf(GATEWAY, "sms_queue", "sms_outbox", "call_log")
+    val PREF_FILES = listOf(GATEWAY, "sms_queue", "sms_outbox", "call_log", A10Bridge.PREFS)
 
     /** Flag/diagnostic files kept in filesDir, for [migrate]. */
     val FLAG_FILES = listOf("dump_audio")

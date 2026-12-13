@@ -762,6 +762,9 @@ object GsmCallManager {
             }
             am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, vcVol, 0)
         } catch (_: SecurityException) {}
+        // The verified A10 bridge owns music volume, including during the
+        // delayed enforcement pass. Leave non-bridged media untouched.
+        if (profile.a10Bridge) return
         // Music stream controls incall_music injection level into
         // the modem uplink.  Lower value = quieter speaker + quieter
         // agent voice for the GSM caller.

@@ -17,7 +17,7 @@ class StorageTest {
     @Test
     fun migratesEveryPrefsFileTheAppUses() {
         // Must match the PREFS constants in SmsStore, SmsOutbox, CallLogStore.
-        assertEquals(listOf("gateway", "sms_queue", "sms_outbox", "call_log"), Storage.PREF_FILES)
+        assertEquals(listOf("gateway", "sms_queue", "sms_outbox", "call_log", "a10_audio"), Storage.PREF_FILES)
         // Must match their KEY constants.
         assertEquals(mapOf("sms_queue" to "pending", "sms_outbox" to "messages", "call_log" to "entries"),
             Storage.LIST_KEYS)
