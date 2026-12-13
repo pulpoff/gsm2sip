@@ -65,6 +65,7 @@ remote actually offered rather than failing a call over a preference.
 | Google Pixel 7 (`panther`) | Google Tensor G2 (gs201), AoC audio DSP | digital, via `incall playback` → `Telephony Tx` | digital, via `tinycap` on the AoC telephony-rx PCM (root) | **working** on LineageOS 24 (Android 17), verified on live VoLTE calls |
 | Samsung Galaxy S10e (`beyond0lte`) | Exynos 9820, CS47L93 | digital, played into the ABOX in place of the mic | digital, tapped off the ABOX downlink | **working** on LineageOS 23.2, with `abox_pos.ko` |
 | OnePlus 9R (`lemonades`) | Qualcomm SM8250 (`kona`) | digital, via `incall_music` → `Telephony Tx` | digital, via `VOICE_DOWNLINK` / `VOC_REC_DL` | both directions verified on LineageOS 24; see [kona](#oneplus-9r-kona) |
+| Motorola Edge+ 2023 | Qualcomm SM8550 (`kalama`), Snapdragon 8 Gen 2 | digital, via `incall_music_uplink` → `Telephony Tx` | digital, via `VOICE_DOWNLINK` | contributed (#49, #50); two-way audio reported working on LineageOS 22, not verified here |
 
 **Galaxy A10 (SM-A105FN).** The profile matches only the tested stock firmware. It waits for Samsung to confirm the call audio route before opening downlink capture and releases capture before restoring the route. An earlier build could crash the Samsung audio service while capture was reading during a route change. Media volume controls the gain of the injected speech, so the profile temporarily raises it during the bridge and restores the previous level at teardown. Incoming cellular calls and other A10 variants and firmware builds need hardware verification.
 
@@ -167,6 +168,7 @@ What has actually been checked so far:
 | Pixel 7 | Tensor G2 (gs201) | LineageOS 24 | fully working, verified on live VoLTE calls (both directions digital, SMS both ways) |
 | Galaxy S10e | Exynos 9820 | LineageOS 23.2 | working with `abox_pos.ko`, verified on a live call |
 | OnePlus 9R | SM8250 (kona) | LineageOS 24 | both directions verified on a live call |
+| Motorola Edge+ 2023 | SM8550 (kalama) | LineageOS 22 | contributed; two-way audio reported working, no mixer controls needed |
 
 ### OnePlus 9R (kona)
 

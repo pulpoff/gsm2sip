@@ -1548,14 +1548,28 @@ data class DeviceProfile(
         )
 
         // The stock audio HAL owns CALLFWD and its mixer paths. No raw mixer writes.
-        fun a10Cvh1() = genericExynos().copy(
-            name = "Galaxy A10 CVH1 (Samsung CALLFWD)", a10Bridge = true,
+        fun a10Cvh1() = DeviceProfile(
+            name = "Galaxy A10 CVH1 (Samsung CALLFWD)",
+            mixerSetupCmd = "",
+            mixerRestoreCmd = "",
+            mixerIncallMusicCmd = "",
+            mixerVerifyCmd = "",
+            musicVolPercent = 20,
+            captureGain = 1,
+            playbackGain = 1,
+            noiseGateThreshold = 0,
+            echoGateThreshold = 300,
+            doubleTalkRatio = 1.5f,
+            requireSpeakerMode = false,
+            incallMusicParam = "",
+            voiceDownlinkWorks = true,
+            playbackLeaksIntoCapture = false,
             primeCaptureBeforePlayback = false,
-            mixerSetupCmd = "", mixerRestoreCmd = "", mixerVerifyCmd = "",
-            mixerIncallMusicCmd = "", incallMusicParam = "",
-            requireSpeakerMode = false, silenceFallback = false,
-            captureGain = 1, playbackGain = 1, noiseGateThreshold = 0,
-            voiceDownlinkWorks = true, playbackLeaksIntoCapture = false, audioRouteSettleDelayMs = 200L,
+            silenceFallback = false,
+            a10Bridge = true,
+            audioRouteSettleDelayMs = 200L,
+            routeChangeDelayMs = 500,
+            appopsPropagationMs = 300,
         )
 
         /** Generic Samsung Exynos — minimal mixer, rely on Android APIs */
