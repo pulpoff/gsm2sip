@@ -261,6 +261,27 @@ back to the HAL, which on this phone means no call audio).
 - **Power**: Always connected to charger
 - **Build host**: Linux with JDK 17+
 
+## What's new in 1.4.19
+
+- **New devices from contributors:**
+  - Motorola Edge+ 2023 (Snapdragon 8 Gen 2, `kalama`), on LineageOS 22 (#49, #50, @SoniX213).
+  - Samsung Galaxy A10 (SM-A105FN), outbound calls, on the stock `CVH1` firmware (#51, @gregyedlik).
+  - OnePlus 9R (`kona`), on LineageOS 24 (#34, @Vallefor).
+  - Xiaomi Mi 8 SE (SDM710/SDM670, TAS2557 smart-PA) (#42, @lossev1).
+- **Starts before the first unlock:** the gateway comes up at
+  `LOCKED_BOOT_COMPLETED`, with settings, SMS queues and the call log kept in
+  device-protected storage, and the `RECORD_AUDIO` app-op is read correctly
+  instead of being re-granted over a pinned mode (#37, #38, @arminsameti).
+- **SIP:** a 200 OK is retransmitted until the ACK arrives (#40), and the client
+  re-registers when the server's OPTIONS stop for three periods (#41, @bakwc).
+  The RTP socket binds to the port the SDP advertises (#35).
+- **Digest authentication** answers `qop=auth` with a fresh client nonce and
+  reads quoted values containing commas; servers that insist on `qop` no longer
+  reject the REGISTER (#33).
+- **Magisk module:** the sepolicy rule is also applied live from
+  `post-fs-data.sh`, for phones whose Magisk has no preinit partition and so
+  never loaded `sepolicy.rule` — root was denied there (#32).
+
 ## What's new in 1.4.18
 
 - **The Galaxy S10e works**, the phone this README used to call impossible: its
