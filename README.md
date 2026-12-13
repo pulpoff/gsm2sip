@@ -434,6 +434,15 @@ Only the Magisk module needs to be installed — it includes the APK and handles
    in the header turns **green** once registration succeeds (yellow while
    connecting, red when stopped or failed — tap it to retry)
 
+### IP-authenticated trunks (no registration)
+
+Some PBXes connect a gateway as a trunk identified by its IP address and never
+expect a REGISTER. Leave the **password blank** (UDP only) and the gateway skips
+registration and takes calls straight away. Point the trunk at the phone's
+address, port `5062`. SIP from any address other than the configured server is
+dropped. UDP source addresses can be forged, so use this inside a VPN or a
+trusted LAN only.
+
 ### What the SIP leg carries
 
 - **Request-URI / To** — the number that was dialled, i.e. the gateway SIM's
