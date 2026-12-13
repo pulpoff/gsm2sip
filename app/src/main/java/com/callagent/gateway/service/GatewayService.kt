@@ -204,6 +204,9 @@ class GatewayService : Service() {
         }
         val request = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            // Requests exclude VPNs by default, so a tunnel coming up after us
+            // (every boot) left the Wi-Fi address advertised to the PBX.
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
         cm.registerNetworkCallback(request, cb)
         networkCallback = cb
