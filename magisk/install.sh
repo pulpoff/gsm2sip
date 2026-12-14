@@ -91,6 +91,9 @@ fi
 # in TOP state).  Hiding the APK via Magisk overlay prevents it from
 # running at all.  On a dedicated gateway device, permission management
 # UI is never used — the module grants all permissions in service.sh.
+# SDM845 reads the call over raw PCMs, not AudioRecord, so the permission
+# manager can stay.
+if [ "$(getprop ro.board.platform)" != "sdm845" ]; then
 PC_HIDDEN=false
 for PC_PATH in \
     /system/priv-app/PermissionController \
@@ -113,6 +116,7 @@ if [ "$PC_HIDDEN" = "false" ]; then
     mkdir -p "$MODPATH/system/priv-app/PermissionController"
     touch "$MODPATH/system/priv-app/PermissionController/.replace"
     ui_print "- PermissionController path not found, using default overlay"
+fi
 fi
 
 # ── Set permissions ───────────────────────────────────

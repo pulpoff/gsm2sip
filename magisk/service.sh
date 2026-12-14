@@ -201,8 +201,9 @@ silence_messages && log -t "$TAG" "Silenced notifications: $MSGS"
 # And PermissionController lives in an APEX on its LineageOS, out of the
 # overlay's reach, so the fallback below would disable it outright — taking
 # the "default phone app" dialog the gateway is set up with along with it.
-if [ "$(getprop ro.hardware 2>/dev/null)" = "exynos9820" ]; then
-    log -t "$TAG" "PermissionController: left alone (Exynos 9820 does not record through AudioFlinger)"
+# Nor on SDM845 (OnePlus 6T), which also reads the call through tinypcm.
+if [ "$(getprop ro.hardware 2>/dev/null)" = "exynos9820" ] || [ "$(getprop ro.board.platform 2>/dev/null)" = "sdm845" ]; then
+    log -t "$TAG" "PermissionController: left alone (this chip does not record through AudioFlinger)"
 else
     killall com.google.android.permissioncontroller 2>/dev/null
     killall com.android.permissioncontroller 2>/dev/null

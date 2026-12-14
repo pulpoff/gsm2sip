@@ -530,6 +530,9 @@ data class DeviceProfile(
                     socMachine.contains("sdm710") || socMachine.contains("sdm670") ->
                     sdm710()
 
+                // Snapdragon 845 with WCD9340 (tavil) — OnePlus 6/6T.
+                platform == "sdm845" || board.contains("sdm845") -> sdm845()
+
                 // Snapdragon 7-series (SM6150/SM7150) with WCD9375 codec —
                 // e.g. Poco X3 NFC.  Same incall_music path as MSM8930 but a
                 // different codec, so the WCD9304 control names do not apply.
@@ -1396,6 +1399,63 @@ data class DeviceProfile(
             routeChangeDelayMs = 500,
             appopsPropagationMs = 300,
         )
+
+        /** Snapdragon 845 / WCD9340 — OnePlus 6T (fajita), LineageOS 22.2.
+         *
+         *  The audio policy has no incall_music_uplink mixPort, so the HAL is
+         *  left out and the call is reached over two PCMs it does not open:
+         *    agent -> caller: MultiMedia2 (pcm1) -> Incall_Music -> modem uplink
+         *    caller -> agent: VOC_REC_DL -> MultiMedia9 (pcm27)
+         *  Both verified on a live VoLTE call with an echo line (2026-12-13).
+         *
+         *  The handset's mic (DEC7/DEC8) and earpiece (RX0) are turned down in
+         *  the codec, outside the DSP, so neither tap is affected.
+         *
+         *  SIM slot 1 only.  It uses VoiceMMode1 = Incall_Music; a
+         *  slot 2 call uses VoiceMMode2 and needs Incall_Music_2. */
+        fun sdm845() = DeviceProfile(
+            name = "SDM845 (WCD9340)",
+            rootPcm = RootPcmRoute(
+                card = 0,
+                playDevice = 1,
+                captureDevice = 27,
+                setupCmd = "tinymix 'Voc Rec Config' 2; " +
+                    "tinymix 'MultiMedia9 Mixer VOC_REC_UL' 0 0; " +
+                    "tinymix 'MultiMedia9 Mixer VOC_REC_DL' 1 1; " +
+                    "tinymix 'Incall_Music Audio Mixer MultiMedia2' 1 1",
+                connectCmd = SDM845_LOCAL_MUTE,
+                disconnectCmd = SDM845_LOCAL_UNMUTE,
+                teardownCmd = "tinymix 'Incall_Music Audio Mixer MultiMedia2' 0 0; " +
+                    "tinymix 'MultiMedia9 Mixer VOC_REC_DL' 0 0; " +
+                    "tinymix 'Voc Rec Config' 1",
+            ),
+            mixerSetupCmd = "",
+            mixerRestoreCmd = SDM845_LOCAL_UNMUTE,
+            mixerIncallMusicCmd = "",
+            mixerVerifyCmd = "echo -n 'Incall='; tinymix 'Incall_Music Audio Mixer MultiMedia2' 2>&1; " +
+                "echo -n 'DL='; tinymix 'MultiMedia9 Mixer VOC_REC_DL' 2>&1; " +
+                "echo -n 'Mic='; tinymix 'DEC7 Volume' 2>&1; " +
+                "echo -n 'Ear='; tinymix 'RX0 Digital Volume' 2>&1",
+            musicVolPercent = 20,
+            captureGain = 1,
+            playbackGain = 1,
+            noiseGateThreshold = 0,
+            echoGateThreshold = 300,
+            doubleTalkRatio = 1.5f,
+            playbackLeaksIntoCapture = false,
+            silenceFallback = false,
+            playbackFadeIn = false,
+            requireSpeakerMode = false,
+            incallMusicParam = "",
+            voiceDownlinkWorks = false,
+            routeChangeDelayMs = 0,
+            appopsPropagationMs = 300,
+        )
+
+        private const val SDM845_LOCAL_MUTE = "tinymix 'DEC7 Volume' 0; " +
+            "tinymix 'DEC8 Volume' 0; tinymix 'RX0 Digital Volume' 0"
+        private const val SDM845_LOCAL_UNMUTE = "tinymix 'DEC7 Volume' 84; " +
+            "tinymix 'DEC8 Volume' 84; tinymix 'RX0 Digital Volume' 84"
 
         /** Snapdragon 865 / kona, checked on a OnePlus 9R (lemonades, Lineage 24).
          *
