@@ -263,6 +263,21 @@ back to the HAL, which on this phone means no call audio).
 - **Power**: Always connected to charger
 - **Build host**: Linux with JDK 17+
 
+## What's new in 1.4.20
+
+- **New device:** OnePlus 6T (`fajita`, Snapdragon 845 / WCD9340), on LineageOS 22.2
+  over VoLTE, SIM slot 1 (#53, @sandeepkaza). Other SDM845 phones pick the same
+  profile up; they are untested.
+- **Pixel 7 capture no longer wedges the audio DSP:** root PCM capture is stopped
+  with SIGINT, by pid, so `tinycap` closes the PCM itself instead of being killed
+  with it open. Killing it left the AoC driver unable to stop the stream
+  (`fail to STOP stream`), and every later call was silent from the caller's side
+  until the DSP was reset. A release now only touches its own process and mixer
+  route (#55, @JoshRodd).
+- **The gateway follows a VPN that comes up after it:** the network callback no
+  longer excludes VPNs, so after a reboot the tunnel address replaces the Wi-Fi
+  address in the SIP and SDP headers (#54, @sandeepkaza).
+
 ## What's new in 1.4.19
 
 - **New devices from contributors:**

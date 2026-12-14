@@ -165,7 +165,6 @@ class RootPcmCapture(
         return o
     }
 
-    /** Kill tinycap.  Also unblocks a [read] in progress. */
     /**
      * Ask tinycap to stop, without waiting for it.
      *
