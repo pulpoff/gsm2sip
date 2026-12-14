@@ -94,6 +94,14 @@ class SipClient(
      */
     @Volatile var onSmsRequest: ((SipMessage) -> Pair<Int, List<String>>)? = null
 
+    /** Blank password = IP-authenticated trunk on the PBX: never REGISTER.
+     *  UDP only; over TLS the reconnect logic depends on registering. */
+    private val ipTrunk = password.isEmpty() && !useTls
+    private val trustedPeer: String? by lazy {
+        try { java.net.InetAddress.getByName(serverDomain).hostAddress }
+        catch (e: Exception) { null }
+    }
+
     private fun uiLog(msg: String) {
         Log.i(TAG, msg)
         logListener?.invoke(msg)
@@ -274,6 +282,12 @@ class SipClient(
     }
 
     private fun handlePacket(data: String, address: Pair<String, Int>) {
+        // With no login, the source address is the only thing standing between
+        // the local network and free calls on the SIM.
+        if (ipTrunk && address.first != trustedPeer) {
+            Log.w(TAG, "Dropped SIP packet from untrusted ${address.first}")
+            return
+        }
         val msg = SipMessage.parse(data) ?: return
 
         // OPTIONS keepalive from server
@@ -403,6 +417,13 @@ class SipClient(
      */
     private fun register(): Boolean {
         if (!running.get()) return false
+        if (ipTrunk) {
+            registered = true
+            lastRegisterTime = System.currentTimeMillis()
+            uiLog("IP trunk mode: no REGISTER, calls accepted from $trustedPeer only")
+            listener?.onRegistered()
+            return true
+        }
         if (!registering.compareAndSet(false, true)) {
             Log.d(TAG, "REGISTER already in flight — skipping duplicate")
             return false
