@@ -702,26 +702,33 @@ class CallOrchestrator(
             }
         }, "SIP-OutCall").start()
                 } else {
-                    // SIP-initiated OUTBOUND flow: GSM destination answered → start audio bridge
+                    // SIP-initiated OUTBOUND flow: GSM destination answered.
                     bridgeState = BridgeState.BRIDGED
                     listener?.onStateChanged(bridgeState, "Bridged (outbound)")
 
-                    // Answer the SIP call off the main thread
-                    Thread({
-                        activeSipCall?.let { sipCall ->
-                            val rtpPort = allocateRtpPort()
-                            sipCall.listener = this
-                            sipCall.accept(rtpPort)
+                    if (GsmCallManager.profile.answerSipBeforeGsmAnswer) {
+                        // The SIP leg and the RTP session were already started
+                        // when the call went out, so the agent has been hearing
+                        // the network's ringback and notices all along.
+                        Log.i(TAG, "Outbound: GSM answered — the early-media path now carries the call")
+                    } else {
+                        // Answer the SIP call off the main thread
+                        Thread({
+                            activeSipCall?.let { sipCall ->
+                                val rtpPort = allocateRtpPort()
+                                sipCall.listener = this
+                                sipCall.accept(rtpPort)
 
-                            val addr = sipCall.remoteRtpAddress ?: sipClient.serverDomain
-                            val port = sipCall.remoteRtpPort
-                            val pt = sipCall.negotiatedPayloadType
-                            if (port > 0) {
-                                startRtp(rtpPort, addr, port, pt)
+                                val addr = sipCall.remoteRtpAddress ?: sipClient.serverDomain
+                                val port = sipCall.remoteRtpPort
+                                val pt = sipCall.negotiatedPayloadType
+                                if (port > 0) {
+                                    startRtp(rtpPort, addr, port, pt)
+                                }
                             }
-                        }
-                        Log.i(TAG, "Outbound bridge established")
-                    }, "SIP-Bridge").start()
+                            Log.i(TAG, "Outbound bridge established")
+                        }, "SIP-Bridge").start()
+                    }
                 }
             }
             else -> {}
@@ -945,6 +952,40 @@ class CallOrchestrator(
         if (!GsmCallManager.makeCall(context, gsmDestination, cid, headless = true)) {
             Log.e(TAG, "Cannot dial GSM: SIP Outbound CID ${cid ?: "missing"} does not select a unique SIM")
             tearDown("No matching SIM for Outbound CID", 503 to "No Matching SIM")
+            return
+        }
+
+        // Answer the SIP leg now, not when the GSM side picks up, on the
+        // profiles whose HAL carries the network's dial-time audio.
+        //
+        //  The network plays its own audio while the call dials: the ringback
+        //  the called party's line would otherwise put on this handset, and the
+        //  operator's notice ("your balance is low", "this call is recorded").
+        //  That audio is on the modem's voice downlink from the moment the call
+        //  goes out, so the capture path has to be running before the answer —
+        //  waiting for ACTIVE meant the agent heard Asterisk's ringback instead
+        //  and the network's notice was lost entirely.
+        //
+        //  Nothing here answers the GSM call: the far end still rings normally
+        //  until it picks up, and until then what the agent hears is purely the
+        //  network's downlink.  The RTP session is already up when ACTIVE
+        //  arrives, so onGsmCallActive only notes it.
+        if (GsmCallManager.profile.answerSipBeforeGsmAnswer) {
+            Thread({
+                val rtpPort = allocateRtpPort()
+                sipCall.listener = this
+                sipCall.accept(rtpPort)
+
+                val addr = sipCall.remoteRtpAddress ?: sipClient.serverDomain
+                val port = sipCall.remoteRtpPort
+                val pt = sipCall.negotiatedPayloadType
+                if (port > 0) {
+                    startRtp(rtpPort, addr, port, pt)
+                    Log.i(TAG, "Outbound: SIP leg answered early — passing the network's audio to the agent")
+                } else {
+                    Log.e(TAG, "Outbound: SIP answered without an RTP port — no media path")
+                }
+            }, "SIP-Bridge").start()
         }
     }
 
