@@ -1034,10 +1034,11 @@ class CallOrchestrator(
             override fun onRtpError(error: String) {
                 Log.e(TAG, "RTP error: $error")
                 listener?.onError("RTP: $error")
-                if (GsmCallManager.profile.a10Bridge) {
+                if (GsmCallManager.profile.requiresRouteCheck) {
                     synchronized(this@CallOrchestrator) {
                         if (generation == gen && activeRtpSession === session) {
-                            tearDown("A10 audio path unavailable")
+                            val route = if (GsmCallManager.profile.a10Bridge) "A10" else "Telephony"
+                            tearDown("$route audio path unavailable")
                         }
                     }
                 }

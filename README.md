@@ -67,6 +67,7 @@ remote actually offered rather than failing a call over a preference.
 | OnePlus 9R (`lemonades`) | Qualcomm SM8250 (`kona`) | digital, via `incall_music` → `Telephony Tx` | digital, via `VOICE_DOWNLINK` / `VOC_REC_DL` | both directions verified on LineageOS 24; see [kona](#oneplus-9r-kona) |
 | OnePlus 6T (`fajita`) | Qualcomm SDM845, WCD9340 | digital, via `Incall_Music` (PCM over root) | digital, via `VOC_REC_DL` (PCM over root) | both call directions with two-way audio verified on LineageOS 22.2 over VoLTE, SIM slot 1 only; DTMF and SMS not tested |
 | Motorola Edge+ 2023 | Qualcomm SM8550 (`kalama`), Snapdragon 8 Gen 2 | digital, via `incall_music_uplink` → `Telephony Tx` | digital, via `VOICE_DOWNLINK` | contributed (#49, #50); two-way audio reported working on LineageOS 22, not verified here |
+| moto g100 (XT2533-4, `portov`) | Qualcomm SM7435 (`parrot`) | stereo PCM → `Telephony Tx` | `VOICE_DOWNLINK` via `Telephony Rx` | two-way audio reported working on stock Motorola Android 15 |
 
 **Galaxy A10 (SM-A105FN).** The profile matches only the tested stock firmware. It waits for Samsung to confirm the call audio route before opening downlink capture and releases capture before restoring the route. An earlier build could crash the Samsung audio service while capture was reading during a route change. Media volume controls the gain of the injected speech, so the profile temporarily raises it during the bridge and restores the previous level at teardown. Incoming cellular calls and other A10 variants and firmware builds need hardware verification.
 
@@ -171,6 +172,7 @@ What has actually been checked so far:
 | OnePlus 9R | SM8250 (kona) | LineageOS 24 | both directions verified on a live call |
 | OnePlus 6T | SDM845 | LineageOS 22.2 | inbound and outbound calls verified over VoLTE, two-way audio |
 | Motorola Edge+ 2023 | SM8550 (kalama) | LineageOS 22 | contributed; two-way audio reported working, no mixer controls needed |
+| moto g100 (XT2533-4) | SM7435 (parrot) | Motorola Android 15 | two-way audio manually verified with a privileged KernelSU test build, SIM 1 outbound call tested |
 
 ### OnePlus 9R (kona)
 
