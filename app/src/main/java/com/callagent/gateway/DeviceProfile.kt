@@ -252,6 +252,10 @@ data class DeviceProfile(
      *  explicitly, which is something only a privileged app can get away with. */
     val playbackToTelephonyTx: Boolean = false,
 
+    /** Require the modem on both ends of the bridge. Never substitute a
+     *  microphone or play the peer on the handset if routing fails. */
+    val requireTelephonyRoute: Boolean = false,
+
     /** Turn incall_music on before the AudioTrack is created, not after.
      *
      *  This HAL decides the output usecase when the track is *created*:
@@ -323,6 +327,9 @@ data class DeviceProfile(
     /** Delay (ms) for appops propagation on cold boot. */
     val appopsPropagationMs: Long,
 ) {
+    /** Keep playback muted until the bridge has verified its digital route. */
+    internal val requiresRouteCheck: Boolean get() = a10Bridge || requireTelephonyRoute
+
     companion object {
         private const val TAG = "DeviceProfile"
 
@@ -581,6 +588,8 @@ data class DeviceProfile(
                 // Motorola Edge+ 2023 / Snapdragon 8 Gen 2 (SM8550)
                 platform == "kalama" || socModel.contains("sm8550") ->
                     kalama()
+
+                matchesParrot(model, device, platform, socModel) -> parrot()
 
                 // Generic Qualcomm — try incall_music, skip WCD9304-specific controls
                 hw.contains("qcom") || hw.contains("qualcomm") ->
@@ -1567,6 +1576,43 @@ data class DeviceProfile(
             incallMusicBeforeTrack = true,
             playbackStereo = true,
             playbackLowLatency = false,
+            routeChangeDelayMs = 500,
+            appopsPropagationMs = 300,
+        )
+
+        // Match only the XT2533-4. Some builds expose the SoC but hide
+        // ro.board.platform from apps. The older g100 (nio) is unrelated.
+        internal fun matchesParrot(model: String, device: String, platform: String, socModel: String) =
+            model == "xt2533-4" && device == "portov" &&
+                (platform == "parrot" || socModel == "sm7435")
+
+        /** moto g100 XT2533-4, stock Motorola Android 15 (QTI AIDL).
+         *  Both voice_tx and in_call_music expose TELEPHONY_TX. Open the
+         *  stereo music track in call mode and verify both active routes. */
+        fun parrot() = DeviceProfile(
+            name = "moto g100 XT2533-4 (parrot / SM7435)",
+            mixerSetupCmd = "",
+            mixerRestoreCmd = "",
+            mixerIncallMusicCmd = "",
+            mixerVerifyCmd = "",
+            musicVolPercent = 100,
+            captureGain = 1,
+            playbackGain = 1,
+            noiseGateThreshold = 0,
+            echoGateThreshold = 300,
+            doubleTalkRatio = 1.5f,
+            requireSpeakerMode = false,
+            incallMusicParam = "",
+            voiceDownlinkWorks = true,
+            playbackToTelephonyTx = true,
+            incallMusicBeforeTrack = true,
+            playbackStereo = true,
+            playbackLowLatency = false,
+            silenceLocalAudio = true,
+            captureFromTelephonyRx = true,
+            requireTelephonyRoute = true,
+            silenceFallback = false,
+            playbackLeaksIntoCapture = false,
             routeChangeDelayMs = 500,
             appopsPropagationMs = 300,
         )
