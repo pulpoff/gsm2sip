@@ -45,11 +45,12 @@ object StunClient {
      */
     fun discover(
         localSocket: DatagramSocket? = null,
-        network: Network? = null
+        network: Network? = null,
+        bindAddress: InetAddress? = null
     ): StunResult? {
         for ((host, port) in STUN_SERVERS) {
             try {
-                val result = queryServer(host, port, localSocket, network)
+                val result = queryServer(host, port, localSocket, network, bindAddress)
                 if (result != null) {
                     Log.i(TAG, "STUN result from $host: ${result.publicIp}:${result.publicPort}")
                     return result
@@ -66,9 +67,10 @@ object StunClient {
         host: String,
         port: Int,
         reuseSocket: DatagramSocket?,
-        network: Network?
+        network: Network?,
+        bindAddress: InetAddress?
     ): StunResult? {
-        val sock = reuseSocket ?: DatagramSocket()
+        val sock = reuseSocket ?: if (bindAddress != null) DatagramSocket(0, bindAddress) else DatagramSocket()
         val oldTimeout = sock.soTimeout
         try {
             network?.bindSocket(sock)

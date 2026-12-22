@@ -40,6 +40,7 @@ import android.telephony.TelephonyManager
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -47,6 +48,7 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -569,6 +571,13 @@ class MainActivity : AppCompatActivity() {
             prefs.getBoolean("translit_ascii", false)
         findViewById<CheckBox>(R.id.cbCfgCallMonitor).isChecked =
             prefs.getBoolean("call_monitor", false)
+	val spNet = findViewById<Spinner>(R.id.spCfgNetIface)
+	val netOptions = listOf(NetSelector.AUTO, "wlan", "rndis", "usb", "eth", "rmnet")
+	spNet.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, netOptions).apply {
+    	    setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+	}
+	val savedNet = prefs.getString(NetSelector.PREF, NetSelector.AUTO) ?: NetSelector.AUTO
+	spNet.setSelection(netOptions.indexOf(savedNet).coerceAtLeast(0))
         val cbTls = findViewById<CheckBox>(R.id.cbCfgTls)
         val cbSrtp = findViewById<CheckBox>(R.id.cbCfgSrtp)
         cbTls.isChecked = prefs.getBoolean("sip_tls", false)
@@ -686,12 +695,14 @@ class MainActivity : AppCompatActivity() {
             R.id.rbCodecBoth -> "both"
             else -> "g722"
         }
-
+	val netIface = (findViewById<Spinner>(R.id.spCfgNetIface).selectedItem as? String)
+    	    ?: NetSelector.AUTO
         if (server.isEmpty() || user.isEmpty()) {
             Toast.makeText(this, "Server and username are required", Toast.LENGTH_LONG).show()
             return
         }
         getSharedPreferences("gateway", MODE_PRIVATE).edit()
+	    .putString("network_interface", netIface)   // netIface — значение спиннера, "auto" by default
             .putString("server", server)
             .putInt("port", port)
             .putString("user", user)

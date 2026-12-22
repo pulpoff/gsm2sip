@@ -649,6 +649,17 @@
                             android:buttonTint="@color/accent"
                             android:textColor="@color/text_label"
                             android:layout_marginTop="8dp" />
+			<TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Network interface"
+                            android:textColor="@color/text_label"
+                            android:layout_marginTop="8dp" />
+                        <Spinner
+                            android:id="@+id/spCfgNetIface"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp" />
 
                         <TextView
                             android:layout_width="match_parent"

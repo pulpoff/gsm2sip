@@ -35,6 +35,8 @@ import com.callagent.gateway.net.StunClient
 import com.callagent.gateway.sip.SipClient
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import java.net.InetAddress
+import com.callagent.gateway.NetSelector
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -256,6 +258,45 @@ class GatewayService : Service() {
         networkCallback = null
     }
 
+    private fun resolveNetwork(): Network? {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val pref = getSharedPreferences("gateway", MODE_PRIVATE)
+            .getString(NetSelector.PREF, NetSelector.AUTO) ?: NetSelector.AUTO
+        if (pref == NetSelector.AUTO) return cm.activeNetwork
+        val names = try { NetworkInterface.getNetworkInterfaces().toList().map { it.name } }
+                    catch (e: Exception) { emptyList() }
+        val name = NetSelector.matchInterface(pref, names) ?: return null
+        return cm.allNetworks.firstOrNull { n ->
+            try { cm.getLinkProperties(n)?.interfaceName == name } catch (e: Exception) { false }
+        }
+    }
+
+    private fun chosenBindAddress(): InetAddress? {
+        val pref = getSharedPreferences("gateway", MODE_PRIVATE)
+            .getString(NetSelector.PREF, NetSelector.AUTO) ?: NetSelector.AUTO
+        if (pref == NetSelector.AUTO) return null
+        val ip = getLocalIp()
+        return if (ip == "0.0.0.0") null
+               else try { InetAddress.getByName(ip) } catch (e: Exception) { null }
+    }
+
+    private val linkWatchHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var linkWatchRunning = false
+    private fun startLinkWatch() {
+        if (linkWatchRunning) return
+        linkWatchRunning = true
+        linkWatchHandler.postDelayed(object : Runnable {
+            override fun run() {
+                if (!linkWatchRunning) return
+                val pref = getSharedPreferences("gateway", MODE_PRIVATE)
+                    .getString(NetSelector.PREF, NetSelector.AUTO) ?: NetSelector.AUTO
+                if (pref != NetSelector.AUTO) checkNetworkChanged()
+                linkWatchHandler.postDelayed(this, 5000)
+            }
+        }, 5000)
+    }
+    private fun stopLinkWatch() { linkWatchRunning = false; linkWatchHandler.removeCallbacksAndMessages(null) }
+
     private fun checkNetworkChanged() {
         // Skip if no prior IP (first start handles its own init)
         if (currentLocalIp.isEmpty()) return
@@ -266,9 +307,13 @@ class GatewayService : Service() {
             it != CallOrchestrator.BridgeState.IDLE
         } ?: false
         if (busy) return
+        val pref = getSharedPreferences("gateway", MODE_PRIVATE)
+            .getString(NetSelector.PREF, NetSelector.AUTO) ?: NetSelector.AUTO
         val newIp = getLocalIp()
-        if (newIp == "0.0.0.0") return
         val ipChanged = newIp != currentLocalIp
+        if (newIp == "0.0.0.0") {
+            if (pref == NetSelector.AUTO || !ipChanged) return
+        }
         val notRegistered = sipClient?.registered != true
         if (ipChanged || notRegistered) {
             if (ipChanged) broadcastLog("NET: IP changed $currentLocalIp → $newIp, reconnecting")
@@ -312,6 +357,7 @@ class GatewayService : Service() {
         super.onCreate()
         createNotificationChannel()
         registerNetworkCallback()
+        startLinkWatch()
         RootShell.init()
         thread(name = "notif-setup") {
             applyNotificationVisibility()
@@ -1186,9 +1232,9 @@ class GatewayService : Service() {
         checkDefaultDialer()
         checkSmsPermission()
 
-        val activeNetwork = (getSystemService(Context.CONNECTIVITY_SERVICE)
-            as ConnectivityManager).activeNetwork
+        val bindNetwork = resolveNetwork()
         val localIp = getLocalIp()
+        val bindAddress = if (bindNetwork == null) chosenBindAddress() else null
         currentLocalIp = localIp
         broadcastLog("Local IP: $localIp")
 
@@ -1199,7 +1245,7 @@ class GatewayService : Service() {
         val useStun = getSharedPreferences("gateway", MODE_PRIVATE)
             .getBoolean("use_stun", true)
         val stunResult = if (!useStun) null else try {
-            StunClient.discover(network = activeNetwork)
+            StunClient.discover(network = bindNetwork, bindAddress = bindAddress)
         } catch (e: Exception) {
             Log.e(TAG, "STUN exception: ${e.javaClass.simpleName}: ${e.message}")
             null
@@ -1236,7 +1282,8 @@ class GatewayService : Service() {
             // Pixel/Android Wi-Fi drops unsolicited UDP replies addressed to
             // a user-space socket on 5060; 5062 works on both Wi-Fi and LTE.
             localPort = 5062,
-            network = activeNetwork,
+            network = bindNetwork,
+            bindAddress = bindAddress,
             publicIp = publicIp,
             useTls = useTls,
             srtpRequested = prefs.getBoolean("srtp_enabled", false)
@@ -1614,6 +1661,21 @@ class GatewayService : Service() {
     // ── Network ─────────────────────────────────────────
 
     private fun getLocalIp(): String {
+        val pref = getSharedPreferences("gateway", MODE_PRIVATE)
+            .getString(NetSelector.PREF, NetSelector.AUTO) ?: NetSelector.AUTO
+        if (pref != NetSelector.AUTO) {
+            try {
+                val ifaces = NetworkInterface.getNetworkInterfaces().toList()
+                val name = NetSelector.matchInterface(pref, ifaces.map { it.name })
+                val iface = ifaces.firstOrNull { it.name == name }
+                if (iface != null && iface.isUp) {
+                    NetSelector.firstIPv4(iface.inetAddresses.toList())?.let { return it }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Chosen-interface IP unavailable: ${e.message}")
+            }
+            return "0.0.0.0"
+        }
         // Ask for the address of the network that actually carries our
         // traffic.  Enumerating interfaces and taking the first non-loopback
         // IPv4 could hand back the cellular rmnet address while SIP was

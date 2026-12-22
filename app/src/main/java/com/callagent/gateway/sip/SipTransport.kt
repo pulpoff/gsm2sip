@@ -60,7 +60,8 @@ interface SipTransport {
 class UdpSipTransport(
     override val localPort: Int,
     private val network: Network? = null,
-    private val soTimeoutMs: Int = 5000
+    private val soTimeoutMs: Int = 5000,
+    private val bindAddress: InetAddress? = null
 ) : SipTransport {
 
     override val viaTransport = "UDP"
@@ -83,7 +84,7 @@ class UdpSipTransport(
                     StructTimeval.fromMillis(soTimeoutMs.toLong()))
             }
             network?.bindSocket(f)
-            Os.bind(f, InetAddress.getByName("0.0.0.0"), localPort)
+            Os.bind(f, bindAddress ?: InetAddress.getByName("0.0.0.0"), localPort)
             fd = f
         } catch (e: Exception) {
             try { Os.close(f) } catch (_: Exception) { }

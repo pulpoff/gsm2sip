@@ -29,6 +29,7 @@ class SipClient(
     val localPort: Int = 5060,
     /** Android network carrying this SIP session; refreshed on reconnect. */
     private val network: Network? = null,
+    private val bindAddress: InetAddress? = null,
     /** Public IP discovered via STUN — used in Contact headers and SDP for NAT traversal */
     var publicIp: String = localIp,
     /** SIP over TLS instead of UDP.  Signalling only — RTP is unaffected. */
@@ -178,7 +179,7 @@ class SipClient(
         val t: SipTransport = if (useTls) {
             TlsSipTransport(serverDomain, serverPort, SOCKET_TIMEOUT_MS) { uiLog(it) }
         } else {
-            UdpSipTransport(localPort, network)
+            UdpSipTransport(localPort, network, bindAddress = bindAddress)
         }
         t.open()
         transport = t
