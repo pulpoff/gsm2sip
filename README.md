@@ -30,7 +30,7 @@ silent.  Four chip families do it, each in its own way:
 | Qualcomm | Poco X3 NFC (SM6150/SM7150), Galaxy S4 Mini (MSM8960) | `incall_music` into the modem uplink | `VOICE_DOWNLINK`, `VOC_REC_*` |
 | Samsung Exynos | Galaxy S10e (Exynos 9820) | played into the ABOX DSP in place of the mic | tapped off the ABOX downlink |
 | MediaTek | Ulefone Metal (MT6753) | the modem's background-sound player | `VOICE_DOWNLINK` |
-| Google Tensor | Pixel 7 (gs201) | `incall playback` → Telephony Tx | the AoC telephony-rx PCM, over root |
+| Google Tensor | Pixel 7 (gs201), Pixel 10a (stallion) | `incall playback` → Telephony Tx | the AoC telephony-rx PCM, over root |
 
 The S10e was listed here as impossible for a long time: its audio HAL has no
 telephony path at all.  It now works by going past the HAL, straight to the
@@ -63,6 +63,7 @@ remote actually offered rather than failing a call over a preference.
 | Google Pixel 4a (`sunfish`) | Qualcomm SM7150 | — | — | contributed support; not verified here |
 | Ulefone Metal (`metal`) | MediaTek MT6753 (MT6735 family) | digital, via the modem's background-sound player | digital, via `VOICE_DOWNLINK` | working on madOS 8.1 (Android 8.1); verified on live calls, see [MediaTek](#mediatek-mt6735mt6753) |
 | Google Pixel 7 (`panther`) | Google Tensor G2 (gs201), AoC audio DSP | digital, via `incall playback` → `Telephony Tx` | digital, via `tinycap` on the AoC telephony-rx PCM (root) | **working** on LineageOS 24 (Android 17), verified on live VoLTE calls |
+| Google Pixel 10a (`stallion`) | Google Tensor G4, AoC audio DSP | digital, stereo to Telephony Tx | digital, via `tinycap` on PCM 0:20 (root) | two-way G.722 audio reported on stock Android 17 `CP3A.260905.009` with a custom Magisk module |
 | Samsung Galaxy S10e (`beyond0lte`) | Exynos 9820, CS47L93 | digital, played into the ABOX in place of the mic | digital, tapped off the ABOX downlink | **working** on LineageOS 23.2, with `abox_pos.ko` |
 | OnePlus 9R (`lemonades`) | Qualcomm SM8250 (`kona`) | digital, via `incall_music` → `Telephony Tx` | digital, via `VOICE_DOWNLINK` / `VOC_REC_DL` | both directions verified on LineageOS 24; see [kona](#oneplus-9r-kona) |
 | OnePlus 6T (`fajita`) | Qualcomm SDM845, WCD9340 | digital, via `Incall_Music` (PCM over root) | digital, via `VOC_REC_DL` (PCM over root) | both call directions with two-way audio verified on LineageOS 22.2 over VoLTE, SIM slot 1 only; DTMF and SMS not tested |
@@ -98,6 +99,13 @@ the telephony-rx PCM (`Incall Capture Stream0` = DL, pcm20, 48 kHz) with
 injected audio.  On Android 17, privileged apps run in the `priv_app_36`
 SELinux domain, which Magisk 31.1 does not yet let reach its socket — the
 module carries a `sepolicy.rule` for it, without which the app has no root.
+
+**Pixel 10a.** The profile matches only `stallion` on build `CP3A.260905.009`.
+It reuses the Pixel 7 routes with 2× capture gain, soft limiting on capture
+peaks and +3 dB playback gain. A contributor verified two-way audio on live
+calls, including one after an unattended reboot. That setup used Magisk 31.1
+with custom paths for `tinycap` and `tinymix`. The standard module still
+needs a hardware test on this phone.
 
 **The Galaxy S4 Mini works fully too**, which is worth dwelling on because it
 is a 2013 handset on LineageOS 16 (Android 9) and armeabi-v7a — and because its
@@ -167,6 +175,7 @@ What has actually been checked so far:
 | Galaxy S4 Mini | MSM8960 | LineageOS 16 | fully working, verified on a live call |
 | Pixel 4a | SM7150 | Google | recognised by the check, used by a contributor |
 | Pixel 7 | Tensor G2 (gs201) | LineageOS 24 | fully working, verified on live VoLTE calls (both directions digital, SMS both ways) |
+| Pixel 10a | Tensor G4 | Google Android 17 | two-way audio on `CP3A.260905.009` with custom module packaging |
 | Galaxy S10e | Exynos 9820 | LineageOS 23.2 | working with `abox_pos.ko`, verified on a live call |
 | OnePlus 9R | SM8250 (kona) | LineageOS 24 | both directions verified on a live call |
 | OnePlus 6T | SDM845 | LineageOS 22.2 | inbound and outbound calls verified over VoLTE, two-way audio |

@@ -1502,11 +1502,12 @@ class RtpSession(
         if (shouldForward) {
             // Apply gain boost
             if (captureGain > 1) {
+                val softLimitPeaks = profile.softLimitCapture
                 for (i in 0 until read / 2) {
                     val lo = pcmBuf[i * 2].toInt() and 0xFF
                     val hi = pcmBuf[i * 2 + 1].toInt()
                     val sample = ((hi shl 8) or lo) * captureGain
-                    val clamped = sample.coerceIn(-32768, 32767)
+                    val clamped = if (softLimitPeaks) softLimit(sample) else sample.coerceIn(-32768, 32767)
                     pcmBuf[i * 2] = (clamped and 0xFF).toByte()
                     pcmBuf[i * 2 + 1] = ((clamped shr 8) and 0xFF).toByte()
                 }
