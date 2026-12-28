@@ -570,17 +570,15 @@ data class DeviceProfile(
                 // model numbers the app can always read. Another SM8250
                 // stays on genericQualcomm until someone tests it.
                 platform == "kona" && (
-                    device == "lemonades"  board == "lemonades" 
-                        device == "kebab"  board == "kebab" 
-                        device == "oneplus8t" ||
-                        model == "le2100"  model == "le2101" 
-                        model == "kb2000"  model == "kb2001"  model == "kb2003"  model == "kb2005" 
-                        sysProp("ro.lineage.device").lowercase() in listOf("lemonades", "kebab") ||
+                    device == "lemonades" || board == "lemonades" ||
+						device == "kebab" || board == "kebab" || device == "oneplus8t" ||
+                        model == "le2100" || model == "le2101" ||
+						model == "kb2000" || model == "kb2001" || model == "kb2003" || model == "kb2005" ||
+                        sysProp("ro.lineage.device").lowercase() == "lemonades" ||
                         sysProp("ro.build.flavor").lowercase().contains("lemonades") ||
-                        sysProp("ro.build.flavor").lowercase().contains("kebab") ||
+						sysProp("ro.build.flavor").lowercase().contains("kebab") ||
                         Build.FINGERPRINT.lowercase().contains("lemonades") ||
-                        Build.FINGERPRINT.lowercase().contains("kebab") ||
-                        Build.FINGERPRINT.lowercase().contains("oneplus8t")
+						Build.FINGERPRINT.lowercase().contains("oneplus8t")
                     ) ->
                     kona()
 
