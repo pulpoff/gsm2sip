@@ -570,11 +570,17 @@ data class DeviceProfile(
                 // model numbers the app can always read. Another SM8250
                 // stays on genericQualcomm until someone tests it.
                 platform == "kona" && (
-                    device == "lemonades" || board == "lemonades" ||
-                        model == "le2100" || model == "le2101" ||
-                        sysProp("ro.lineage.device").lowercase() == "lemonades" ||
+                    device == "lemonades"  board == "lemonades" 
+                        device == "kebab"  board == "kebab" 
+                        device == "oneplus8t" ||
+                        model == "le2100"  model == "le2101" 
+                        model == "kb2000"  model == "kb2001"  model == "kb2003"  model == "kb2005" 
+                        sysProp("ro.lineage.device").lowercase() in listOf("lemonades", "kebab") ||
                         sysProp("ro.build.flavor").lowercase().contains("lemonades") ||
-                        Build.FINGERPRINT.lowercase().contains("lemonades")
+                        sysProp("ro.build.flavor").lowercase().contains("kebab") ||
+                        Build.FINGERPRINT.lowercase().contains("lemonades") ||
+                        Build.FINGERPRINT.lowercase().contains("kebab") ||
+                        Build.FINGERPRINT.lowercase().contains("oneplus8t")
                     ) ->
                     kona()
 
@@ -1479,6 +1485,7 @@ data class DeviceProfile(
                     append("tinymix 'DMIC${i}_MIXER Switch' Off 2>/dev/null; ")
                 }
                 append("tinymix 'Speaker_Mute_Switch' On 2>/dev/null; ")
+				append("tinymix 'stereo Stop' 1 1 2>/dev/null; ")
                 for (p in listOf(1, 2, 4, 5, 9)) {
                     append("tinymix 'Incall_Music Audio Mixer MultiMedia$p' 1 1 2>/dev/null; ")
                 }
@@ -1496,6 +1503,7 @@ data class DeviceProfile(
             },
             mixerIncallMusicCmd = buildString {
                 append("tinymix 'Speaker_Mute_Switch' On 2>/dev/null; ")
+				append("tinymix 'stereo Stop' 1 1 2>/dev/null; ")
                 for (p in listOf(1, 2, 4, 5, 9)) {
                     append("tinymix 'Incall_Music Audio Mixer MultiMedia$p' 1 1 2>/dev/null; ")
                 }
@@ -1516,6 +1524,7 @@ data class DeviceProfile(
             captureSilenceFrames = 300,
             mixerCaptureCmd = buildString {
                 append("tinymix 'Voc Rec Config' 2 2>/dev/null; ")
+				append("tinymix 'stereo Stop' 1 1 2>/dev/null; ")
                 for (p in listOf(1, 2, 4, 8, 9)) {
                     append("tinymix 'MultiMedia$p Mixer VOC_REC_UL' 0 0 2>/dev/null; ")
                     append("tinymix 'MultiMedia$p Mixer VOC_REC_DL' 1 1 2>/dev/null; ")
