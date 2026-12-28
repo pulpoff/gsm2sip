@@ -48,6 +48,11 @@ class SipClient(
     val srtpEnabled: Boolean get() = srtpRequested && useTls
     val serverAddress: Pair<String, Int> get() = Pair(serverDomain, serverPort)
 
+    /** Where SMS (page-mode MESSAGE) go instead of [serverAddress]: a separate
+     *  SMS service, e.g. one that hands SMS on to a system that only takes them
+     *  over HTTP.  null = the SIP server, as before. */
+    @Volatile var smsAddress: Pair<String, Int>? = null
+
     private var transport: SipTransport? = null
 
     /**
@@ -668,7 +673,7 @@ class SipClient(
                     targetUri, fromUser, serverDomain, publicIp, advertisedPort,
                     callId, cseq, body, contentType, extraHeaders, fromTag
                 ),
-                serverAddress
+                smsAddress ?: serverAddress
             )
             if (!txn.latch.await(MESSAGE_TIMEOUT_SEC, TimeUnit.SECONDS)) return 0
 
@@ -687,7 +692,7 @@ class SipClient(
                         targetUri, fromUser, serverDomain, publicIp, advertisedPort,
                         callId, cseq, body, contentType, extraHeaders, fromTag, auth
                     ),
-                    serverAddress
+                    smsAddress ?: serverAddress
                 )
                 if (!retry.latch.await(MESSAGE_TIMEOUT_SEC, TimeUnit.SECONDS)) return 0
                 return retry.status

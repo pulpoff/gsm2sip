@@ -705,6 +705,24 @@ only `SEND_SMS`; the role exists to *store* messages, which a gateway has no
 reason to do. Both permissions are granted by the Magisk module, and the app
 re-grants them over root at bring-up if they are missing.
 
+### Sending SMS to a separate host
+
+Set the `sms_server` preference to `host:port` and every MESSAGE the gateway
+originates — received SMS and delivery reports — goes there instead of to the
+SIP server; calls are unaffected. Useful when the system that should see SMS
+takes them over HTTP rather than SIP: a small relay at `sms_server` turns each
+MESSAGE into an HTTP request, and answers `200` once it is passed on (or `503`
+to have the gateway retry the same `X-SMS-Id` 30s later). The relay sends SMS
+the other way exactly as a server would, with a MESSAGE to the gateway's SIP
+port, as described below.
+
+```bash
+adb shell su -c "sed -i 's|</map>|<string name=\"sms_server\">192.168.1.20:5080</string></map>|' \
+  /data/user_de/0/com.callagent.gateway/shared_prefs/gateway.xml"
+```
+
+Blank (the default) keeps SMS on the SIP server.
+
 ### Received SMS → server
 
 One MESSAGE per message, already reassembled from its parts:

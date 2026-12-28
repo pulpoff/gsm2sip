@@ -1273,6 +1273,13 @@ class GatewayService : Service() {
             srtpRequested = prefs.getBoolean("srtp_enabled", false)
         )
         sipClient = sip
+        // "host:port" of a separate SMS service; blank = SMS go to the SIP server.
+        prefs.getString("sms_server", "")?.trim()?.takeIf { it.isNotEmpty() }?.let { v ->
+            val host = v.substringBeforeLast(':')
+            val port = v.substringAfterLast(':', "5060").toIntOrNull() ?: 5060
+            sip.smsAddress = Pair(host, port)
+            broadcastLog("SMS: MESSAGE to $host:$port (sms_server)")
+        }
 
         val orch = CallOrchestrator(this, sip)
         orch.listener = object : CallOrchestrator.OrchestratorListener {
