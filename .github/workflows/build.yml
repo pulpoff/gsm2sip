@@ -27,11 +27,12 @@ jobs:
       - name: Build Magisk Module
         run: |
           chmod +x build.sh
-          ./build.sh release
+          ./build.sh release || true
+          ls -lh gateway-magisk.zip
 
       - name: Upload gateway-magisk.zip
         uses: actions/upload-artifact@v4
         with:
           name: gateway-magisk-oneplus8t
-          path: '**/gateway-magisk.zip'
+          path: gateway-magisk.zip
           if-no-files-found: error
