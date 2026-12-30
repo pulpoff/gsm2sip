@@ -39,7 +39,8 @@ no()  { echo "  [MISSING] $1"; fail=$((fail+1)); }
 unk() { echo "  [?]       $1"; unknown=$((unknown+1)); }
 
 echo "=== Device ==="
-echo "  model    : $(sh_ getprop ro.product.model)"
+MODEL=$(sh_ getprop ro.product.model)
+echo "  model    : $MODEL"
 echo "  board    : $(sh_ getprop ro.board.platform)"
 echo "  hardware : $(sh_ getprop ro.hardware)"
 echo "  android  : $(sh_ getprop ro.build.version.release)"
@@ -58,6 +59,16 @@ case "$HW:$BOARD" in
     *:gs201)
         FAMILY=tensor
         echo "Google Tensor / AoC audio DSP ($BOARD) — profile: Tensor GS201"
+        ;;
+    *:zumapro)
+        if [ "$(sh_ getprop ro.product.device)" != stallion ] ||
+           [ "$MODEL" != "Pixel 10a" ] || [ "$(sh_ getprop ro.soc.model)" != "Tensor G4" ] ||
+           [ "$(sh_ getprop ro.build.id)" != CP3A.260905.009 ]; then
+            echo "No matching Tensor G4 profile — only Pixel 10a build CP3A.260905.009 was tested."
+            exit 1
+        fi
+        FAMILY=tensor
+        echo "Google Tensor / AoC audio DSP ($BOARD) — profile: Pixel 10a (stallion)"
         ;;
     *)
         echo "Neither a Qualcomm nor a Google Tensor device — stop here."
@@ -79,8 +90,8 @@ fi
 # ── 1. audio policy (no root needed) — the decisive one ──────────────
 echo
 echo "=== 1. Audio policy: is there a route to the modem uplink? ==="
-case $FAMILY in
-qualcomm)
+case $FAMILY:$BOARD in
+qualcomm:*)
     if pol_has incall_music_uplink; then
         ok "incall_music_uplink mixPort declared"
         sh_ "grep -A4 'mixPort name=\"incall_music_uplink\"' $POL" | grep -i channelmasks | sed 's/^/            /'
@@ -89,7 +100,27 @@ qualcomm)
         no "no incall_music_uplink mixPort — nothing to inject the agent into"
     fi
     ;;
-tensor)
+tensor:zumapro)
+    # Stock Android 17 exposes the routes through the running audio policy.
+    # The Pixel 7 XML names below do not describe this image.
+    # Check each port's own supported devices. Both telephony endpoints
+    # also appear elsewhere in the dump even without an in-call route.
+    policy=$(sh_ dumpsys media.audio_policy)
+    has_route() {
+        printf '%s\n' "$policy" | awk -v port="\"$1\"" -v device="\"$2\"" '
+            /[0-9]+\. ".*"; 0x/ { active = index($0, port) }
+            /maxOpenCount/ { active = 0 }
+            active && /Port ID:/ && index($0, device) { found = 1 }
+            END { exit !found }'
+    }
+    has_route in-call-playback telephony-tx \
+        && ok "in-call-playback routed to telephony-tx" \
+        || unk "could not confirm the in-call playback route"
+    has_route in-call-capture telephony-rx \
+        && ok "in-call-capture reads telephony-rx" \
+        || unk "could not confirm the in-call capture route"
+    ;;
+tensor:*)
     pol_has 'mixPort name="incall playback"' \
         && ok "incall playback mixPort declared" \
         || no "no incall playback mixPort — nothing to inject the agent into"
@@ -152,7 +183,8 @@ else
         tensor)
             echo "$M" | grep -q "Incall Playback Stream0" && ok "Incall Playback Stream0/1 — agent audio into the uplink" || no "Incall Playback Stream*"
             echo "$M" | grep -q "Incall Capture Stream0" && ok "Incall Capture Stream0-3   — caller into the agent" || no "Incall Capture Stream*"
-            echo "$M" | grep -q "Incall Mic Mute" && ok "Incall Mic/Sink Mute       — handset out of the call" || no "Incall Mic/Sink Mute"
+            echo "$M" | grep -q "Incall Mic Mute" && ok "Incall Mic Mute" || no "Incall Mic Mute"
+            echo "$M" | grep -q "Incall Sink Mute" && ok "Incall Sink Mute" || no "Incall Sink Mute"
             ;;
         esac
     fi
@@ -163,7 +195,9 @@ echo
 echo "=== Verdict ==="
 if [ "$fail" -eq 0 ] && [ "$unknown" -eq 0 ]; then
     echo "  Fully supported on paper: $pass/$pass checks passed."
-    if [ $FAMILY = tensor ]; then
+    if [ "$FAMILY:$BOARD" = tensor:zumapro ]; then
+        echo "  Matches the Pixel 10a profile. Verify two-way audio with the installed module."
+    elif [ $FAMILY = tensor ]; then
         echo "  Matches the Tensor GS201 profile (verified on a Pixel 7)."
     else
         echo "  A DeviceProfile entry will still be needed — the mixer names are"
@@ -172,7 +206,11 @@ if [ "$fail" -eq 0 ] && [ "$unknown" -eq 0 ]; then
     fi
 elif [ "$fail" -eq 0 ]; then
     echo "  Promising: $pass checks passed, $unknown could not be checked."
-    echo "  Root the device and re-run for a definite answer."
+    if [ "$FAMILY:$BOARD" = tensor:zumapro ]; then
+        echo "  Check the active audio policy and root mixer access before testing a call."
+    else
+        echo "  Root the device and re-run for a definite answer."
+    fi
 elif [ "$pass" -eq 0 ]; then
     echo "  Not supported: nothing required is present."
 else

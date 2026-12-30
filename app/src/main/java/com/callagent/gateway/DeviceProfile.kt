@@ -326,6 +326,9 @@ data class DeviceProfile(
 
     /** Delay (ms) for appops propagation on cold boot. */
     val appopsPropagationMs: Long,
+
+    /** Use the playback soft limiter for boosted capture peaks as well. */
+    val softLimitCapture: Boolean = false,
 ) {
     /** Keep playback muted until the bridge has verified its digital route. */
     internal val requiresRouteCheck: Boolean get() = a10Bridge || requireTelephonyRoute
@@ -563,10 +566,14 @@ data class DeviceProfile(
                     device == "sunfish" || board == "sunfish" || hw == "sunfish" ->
                     sm6150()
 
+                // Only this stock Pixel 10a image has been checked on Tensor G4.
+                matchesStallion(device, model, socModel, Build.ID) -> stallion()
+
                 // Google Tensor G1 / G2 (Pixel 6a / Pixel 7).  An exact match
                 // on the platform name: the SoC is Samsung-derived but the
                 // audio runs on Google's AoC DSP.  Other Tensor generations
-                // (zuma) are untested, so they are not matched here.
+                // (zuma, and zumapro apart from the Pixel 10a above) are
+                // untested, so they are not matched here.
                 platform == "gs101" || socModel == "gs101" ||
                     platform == "gs201" || socModel == "gs201" ->
                     tensorGs201()
@@ -1249,6 +1256,19 @@ data class DeviceProfile(
             audioRouteSettleDelayMs = 500,
             audioStopSettleDelayMs = 18_000,
             appopsPropagationMs = 300,
+        )
+
+        internal fun matchesStallion(device: String, model: String, soc: String, build: String) =
+            device == "stallion" && model == "pixel 10a" &&
+                soc == "tensor g4" && build == "CP3A.260905.009"
+
+        /** Stock Android 17 exposes the same AoC routes and handset mutes as
+         *  the Pixel 7. Live G.722 calls used 2x capture and +3 dB playback. */
+        internal fun stallion() = tensorGs201().copy(
+            name = "Pixel 10a (Tensor G4, stallion)",
+            captureGain = 2,
+            softLimitCapture = true,
+            playbackGainDb = 3.0,
         )
 
         /** Google Tensor G2 / gs201 (Pixel 7, LineageOS 24 on Android 17).
