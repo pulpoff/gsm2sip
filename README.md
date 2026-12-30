@@ -307,6 +307,25 @@ back to the HAL, which on this phone means no call audio).
 - **Power**: Always connected to charger
 - **Build host**: Linux with JDK 17+
 
+## What's new in 1.4.21
+
+- **New devices from contributors:**
+  - Google Pixel 6a (Tensor G1, `gs101`), on the Pixel 7 profile, Android 17 (#61, @Hendrik292).
+  - Google Pixel 10a (Tensor G4, `stallion`), stock Android 17 build `CP3A.260905.009` only,
+    with 2× capture gain behind a soft limiter and +3 dB on playback (#59, @gregyedlik).
+  - OnePlus 7 Pro (Snapdragon 855, `msmnile`), on the SDM845 profile, LineageOS 24, SIM slot 1
+    (#63, @sandeepkaza). Other SM8150 phones pick the same profile up; they are untested.
+  - OnePlus 8T (`kebab`), on the kona profile; its TFA98xx stereo PA, which
+    `Speaker_Mute_Switch` does not reach, is stopped for the call and started again after it
+    (#66, @shuenpin).
+  - moto g100 XT2533-4 (`portov`, SM7435), stock Motorola Android 15 (#57, @f2quantum). The
+    bridge waits for both telephony routes before passing audio, and ends the call rather
+    than fall back to the handset's microphone or speaker if either goes missing.
+  - Samsung Galaxy A03s (MediaTek MT6765), stock Android 13 (#45, @minhntt1).
+- **WiFi power save:** the Requirements section now says to turn it off on the gateway phone;
+  with it on, incoming RTP was delayed by 160 ms on average (#63).
+- `tools/check-device.sh` recognises the Tensor G1 (`gs101`) and the Pixel 10a.
+
 ## What's new in 1.4.20
 
 - **New device:** OnePlus 6T (`fajita`, Snapdragon 845 / WCD9340), on LineageOS 22.2
