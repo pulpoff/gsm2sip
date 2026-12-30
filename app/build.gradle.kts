@@ -11,8 +11,8 @@ android {
         applicationId = "com.callagent.gateway"
         minSdk = 26
         targetSdk = 34
-        versionCode = 460
-        versionName = "1.4.21"
+        versionCode = 461
+        versionName = "1.4.22"
     }
 
     // A release build is signed with the same debug key the debug build uses.

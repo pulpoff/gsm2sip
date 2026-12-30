@@ -74,7 +74,7 @@ remote actually offered rather than failing a call over a preference.
 | Motorola Edge+ 2023 | Qualcomm SM8550 (`kalama`), Snapdragon 8 Gen 2 | digital, via `incall_music_uplink` → `Telephony Tx` | digital, via `VOICE_DOWNLINK` | contributed (#49, #50); two-way audio reported working on LineageOS 22, not verified here |
 | moto g100 (XT2533-4, `portov`) | Qualcomm SM7435 (`parrot`) | stereo PCM → `Telephony Tx` | `VOICE_DOWNLINK` via `Telephony Rx` | two-way audio reported working on stock Motorola Android 15 |
 
-**Galaxy A10 (SM-A105FN).** The profile matches only the tested stock firmware. It waits for Samsung to confirm the call audio route before opening downlink capture and releases capture before restoring the route. An earlier build could crash the Samsung audio service while capture was reading during a route change. Media volume controls the gain of the injected speech, so the profile temporarily raises it during the bridge and restores the previous level at teardown. Incoming cellular calls and other A10 variants and firmware builds need hardware verification.
+**Galaxy A10 (SM-A105FN).** The profile matches only the tested stock firmware. It waits for Samsung to confirm the call audio route before opening downlink capture and releases capture before restoring the route. An earlier build could crash the Samsung audio service while capture was reading during a route change. Media volume controls the gain of the injected speech, so the profile temporarily raises it during the bridge and restores the previous level at teardown. If the route fails during a call, the audio is muted and the route restored; the call itself stays up. Incoming cellular calls and other A10 variants and firmware builds need hardware verification.
 
 **The Poco X3 NFC is the reference device and works fully**: G.722 wideband in
 both directions, entirely through the modem, with the handset's own microphone
@@ -306,6 +306,14 @@ back to the HAL, which on this phone means no call audio).
   average and up to 500 ms; with it off, 2-5 ms on the same LAN
 - **Power**: Always connected to charger
 - **Build host**: Linux with JDK 17+
+
+## What's new in 1.4.22
+
+- **The gateway no longer hangs up a call because of its own audio route.** On the
+  moto g100 XT2533-4 (new in 1.4.21) and the Galaxy A10, a telephony route that does not
+  come up, or drops mid-call, used to end the call. Now the audio is muted while the
+  route is missing: the agent is not played on the handset and the room is not sent.
+  On the moto, audio resumes when the route comes back. Only the parties end the call.
 
 ## What's new in 1.4.21
 
