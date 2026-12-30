@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.os.Build
+import android.os.SystemClock
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -28,6 +29,13 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+
+/** A missing route is transient only while the streams are first starting. */
+internal fun telephonyRoutesReady(tx: Int?, rx: Int?, wasReady: Boolean, timedOut: Boolean): Boolean {
+    if (tx == AudioDeviceInfo.TYPE_TELEPHONY && rx == AudioDeviceInfo.TYPE_TELEPHONY) return true
+    check(!wasReady && !timedOut) { "Unexpected telephony routes: tx=$tx rx=$rx" }
+    return false
+}
 
 /**
  * RTP session: handles bidirectional audio between speaker/mic and remote RTP endpoint.
@@ -369,15 +377,16 @@ class RtpSession(
             return
         }
 
-        if (profile.a10Bridge) {
+        if (profile.requiresRouteCheck) {
+            val route = if (profile.a10Bridge) "A10" else "Telephony"
             val ready = try {
                 initAudio() && running.get()
             } catch (e: Exception) {
-                Log.e(TAG, "A10 audio initialization failed", e)
+                Log.e(TAG, "$route audio initialization failed", e)
                 false
             }
             if (!ready) {
-                listener?.onRtpError("A10 audio route unavailable")
+                listener?.onRtpError("$route audio route unavailable")
                 stop()
                 return
             }
@@ -405,6 +414,9 @@ class RtpSession(
         )
         if (profile.a10Bridge) {
             workers = workers + loopThread("A10-route") { superviseA10() }
+        }
+        if (profile.requireTelephonyRoute) {
+            workers = workers + loopThread("Telephony-route") { superviseTelephony() }
         }
         workers.forEach { it.start() }
 
@@ -442,6 +454,21 @@ class RtpSession(
      * does NOT inject via incall_music — that's why SIP→GSM was silent.
      */
     private fun initAudio(): Boolean {
+        if (profile.requireTelephonyRoute) {
+            // Telecom's ACTIVE callback can precede the audio mode change.
+            // A PCM track opened too early can land on voice_tx instead of
+            // in_call_music even though both report TYPE_TELEPHONY.
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val deadline = SystemClock.elapsedRealtime() + 2000
+            while (running.get() && am.mode != AudioManager.MODE_IN_CALL) {
+                if (SystemClock.elapsedRealtime() >= deadline) {
+                    Log.e(TAG, "Timed out waiting for MODE_IN_CALL (mode=${am.mode})")
+                    return false
+                }
+                Thread.sleep(25)
+            }
+            if (!running.get() || !GsmCallManager.isCallActive) return false
+        }
         // Before anything is opened: in-call recording and the per-session
         // voice mutes are gated on the HAL's is_call_active flag, and the HAL
         // chooses the input usecase when the record stream is created.  Telling
@@ -567,7 +594,9 @@ class RtpSession(
         // telephony-rx PCM carries the caller with no AudioRecord open.  The
         // search in captureInitAndLoop opens one if root capture fails.
         if (profile.rootCapture != null) configs.clear()
-        if (profile.a10Bridge) configs.removeAll { it.source != MediaRecorder.AudioSource.VOICE_DOWNLINK }
+        if (profile.requiresRouteCheck) {
+            configs.removeAll { it.source != MediaRecorder.AudioSource.VOICE_DOWNLINK }
+        }
 
         // No appops assertion and no propagation sleep here.  CallOrchestrator
         // .startRtp() runs the very same grant sequence synchronously
@@ -608,7 +637,7 @@ class RtpSession(
             }
         }
 
-        if (profile.a10Bridge && record == null) return false
+        if (profile.requiresRouteCheck && record == null) return false
         if (record != null) {
             if (profile.a10Bridge) prepareA10Input(record)
             else capture = AudioRecordSource(record, audioSourceName)
@@ -714,7 +743,8 @@ class RtpSession(
         audioTrack = track
 
         if (profile.playbackToTelephonyTx) {
-            routeToTelephonyTx(track)
+            val accepted = routeToTelephonyTx(track)
+            if (profile.requireTelephonyRoute && !accepted) return false
         }
 
         // No platform AEC — AudioTrack is on USAGE_MEDIA (different stream
@@ -813,6 +843,18 @@ class RtpSession(
      * direction (GSM→SIP) takes longer to come up.
      */
     private fun captureInitAndLoop() {
+        if (profile.requireTelephonyRoute) {
+            // The active route was checked for this recorder only. Never
+            // replace it with an unchecked source after a read failure.
+            try {
+                if (captureLoop()) return
+            } catch (e: Exception) {
+                Log.e(TAG, "Telephony capture failed", e)
+            }
+            routeReady = false
+            if (running.get()) listener?.onRtpError("Telephony capture unavailable")
+            return
+        }
         pcmCapture?.let { rootCaptureLoop(it); return }
 
         val defaultRemoteInet = InetAddress.getByName(remoteAddr)
@@ -1319,6 +1361,7 @@ class RtpSession(
                     return giveUpSource("Source $audioSourceName ended — trying fallback", blacklist = false)
                 }
                 if (read == 0) continue
+                if (profile.requireTelephonyRoute && !routeReady) continue
                 framesCaptured++
 
                 // Checked once, on a window early in the call: switching
@@ -1704,20 +1747,45 @@ class RtpSession(
      * exposes TYPE_TELEPHONY at all is the thing worth knowing when injection
      * does not work.
      */
-    private fun routeToTelephonyTx(track: AudioTrack) {
-        try {
-            val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+    private fun routeToTelephonyTx(track: AudioTrack): Boolean {
+        return try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
             val outputs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
             val telephony = outputs.firstOrNull { it.type == AudioDeviceInfo.TYPE_TELEPHONY }
             if (telephony == null) {
                 Log.w(TAG, "No TYPE_TELEPHONY output exposed — cannot request the uplink route; " +
                     "outputs: " + outputs.joinToString { "${it.type}/${it.productName}" })
-                return
+                return false
             }
             val accepted = track.setPreferredDevice(telephony)
             Log.i(TAG, "Preferred device -> TELEPHONY id=${telephony.id} accepted=$accepted")
+            accepted
         } catch (e: Exception) {
             Log.w(TAG, "routeToTelephonyTx failed: ${e.message}")
+            false
+        }
+    }
+
+    /** Start with silence while the two streams acquire their real routes.
+     *  setPreferredDevice() only acknowledges a request. Check active devices
+     *  off the audio threads and stop the bridge if either leaves telephony. */
+    private fun superviseTelephony() {
+        val deadline = SystemClock.elapsedRealtime() + 2000
+        try {
+            while (running.get()) {
+                val tx = audioTrack?.routedDevice
+                val rx = (capture as? AudioRecordSource)?.record?.routedDevice
+                val ready = telephonyRoutesReady(tx?.type, rx?.type, routeReady,
+                    SystemClock.elapsedRealtime() >= deadline)
+                if (ready && !routeReady) Log.i(TAG, "Telephony routes active: tx=${tx?.id} rx=${rx?.id}")
+                routeReady = ready
+                Thread.sleep(if (routeReady) 100L else 20L)
+            }
+        } catch (e: Exception) {
+            routeReady = false
+            if (running.get()) listener?.onRtpError(e.message ?: "Telephony route unavailable")
+        } finally {
+            routeReady = false
         }
     }
 
@@ -2175,7 +2243,7 @@ class RtpSession(
                     }
                 }
 
-                if (agentMuted || (profile.a10Bridge && !routeReady)) {
+                if (agentMuted || (profile.requiresRouteCheck && !routeReady)) {
                     // Zero before both the modem and the monitor, so someone
                     // listening in hears the mute take effect rather than
                     // audio the caller is no longer getting.
