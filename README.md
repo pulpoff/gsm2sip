@@ -29,8 +29,8 @@ silent.  Four chip families do it, each in its own way:
 |---|---|---|---|
 | Qualcomm | Poco X3 NFC (SM6150/SM7150), Galaxy S4 Mini (MSM8960) | `incall_music` into the modem uplink | `VOICE_DOWNLINK`, `VOC_REC_*` |
 | Samsung Exynos | Galaxy S10e (Exynos 9820) | played into the ABOX DSP in place of the mic | tapped off the ABOX downlink |
-| MediaTek | Ulefone Metal (MT6753) | the modem's background-sound player | `VOICE_DOWNLINK` |
-| Google Tensor | Pixel 7 (gs201), Pixel 10a (stallion) | `incall playback` → Telephony Tx | the AoC telephony-rx PCM, over root |
+| MediaTek | Ulefone Metal (MT6753), Galaxy A03s (MT6765) | the modem's background-sound player | `VOICE_DOWNLINK` |
+| Google Tensor | Pixel 7 (gs201), Pixel 6a (gs101), Pixel 10a (stallion) | `incall playback` → Telephony Tx | the AoC telephony-rx PCM, over root |
 
 The S10e was listed here as impossible for a long time: its audio HAL has no
 telephony path at all.  It now works by going past the HAL, straight to the
@@ -63,10 +63,12 @@ remote actually offered rather than failing a call over a preference.
 | Google Pixel 4a (`sunfish`) | Qualcomm SM7150 | — | — | contributed support; not verified here |
 | Ulefone Metal (`metal`) | MediaTek MT6753 (MT6735 family) | digital, via the modem's background-sound player | digital, via `VOICE_DOWNLINK` | working on madOS 8.1 (Android 8.1); verified on live calls, see [MediaTek](#mediatek-mt6735mt6753) |
 | Google Pixel 7 (`panther`) | Google Tensor G2 (gs201), AoC audio DSP | digital, via `incall playback` → `Telephony Tx` | digital, via `tinycap` on the AoC telephony-rx PCM (root) | **working** on LineageOS 24 (Android 17), verified on live VoLTE calls |
+| Google Pixel 6a (`bluejay`) | Google Tensor G1 (gs101), AoC audio DSP | digital, via `incall playback` → `Telephony Tx` (Pixel 7 profile) | digital, via `tinycap` on the AoC telephony-rx PCM (root, Pixel 7 profile) | contributed (#61); inbound and outbound calls with two-way audio reported on Android 17; SMS and DTMF not tested |
 | Google Pixel 10a (`stallion`) | Google Tensor G4, AoC audio DSP | digital, stereo to Telephony Tx | digital, via `tinycap` on PCM 0:20 (root) | two-way G.722 audio reported on stock Android 17 `CP3A.260905.009` with a custom Magisk module |
 | Samsung Galaxy A03s (`a03s`) | MediaTek MT6765 (legacy MTK voice HAL) | digital, via the modem's background-sound player | digital, via `VOICE_DOWNLINK` | **working** on stock Android 13 (rooted); verified on live calls both ways, see [MediaTek](#mediatek-mt6735mt6753) |
 | Samsung Galaxy S10e (`beyond0lte`) | Exynos 9820, CS47L93 | digital, played into the ABOX in place of the mic | digital, tapped off the ABOX downlink | **working** on LineageOS 23.2, with `abox_pos.ko` |
 | OnePlus 9R (`lemonades`) | Qualcomm SM8250 (`kona`) | digital, via `incall_music` → `Telephony Tx` | digital, via `VOICE_DOWNLINK` / `VOC_REC_DL` | both directions verified on LineageOS 24; see [kona](#oneplus-9r-kona) |
+| OnePlus 8T (`kebab`) | Qualcomm SM8250 (`kona`) | digital, via `incall_music` → `Telephony Tx` (kona profile) | digital, via `VOICE_DOWNLINK` / `VOC_REC_DL` (kona profile) | contributed (#66); two-way audio in both directions reported on a LineageOS-based Android 16, with the TFA98xx stereo PA stopped during calls |
 | OnePlus 6T (`fajita`) | Qualcomm SDM845, WCD9340 | digital, via `Incall_Music` (PCM over root) | digital, via `VOC_REC_DL` (PCM over root) | both call directions with two-way audio verified on LineageOS 22.2 over VoLTE, SIM slot 1 only; DTMF and SMS not tested |
 | OnePlus 7 Pro (`guacamole`) | Qualcomm SM8150 (`msmnile`), WCD9341 | digital, via `Incall_Music` (PCM over root, SDM845 profile) | digital, via `VOC_REC_DL` (PCM over root, SDM845 profile) | inbound and outbound calls with two-way audio on LineageOS 24 over VoLTE, SIM slot 1; DTMF and SMS not tested |
 | Motorola Edge+ 2023 | Qualcomm SM8550 (`kalama`), Snapdragon 8 Gen 2 | digital, via `incall_music_uplink` → `Telephony Tx` | digital, via `VOICE_DOWNLINK` | contributed (#49, #50); two-way audio reported working on LineageOS 22, not verified here |
@@ -148,9 +150,12 @@ and gives both directions digitally:
 **MT6765 works the same way** — verified on a Samsung Galaxy A03s (SM-A037F),
 stock Android 13, rooted.  Its `/vendor/lib64/hw/audio.primary.mt6765.so`
 exports the same `SpeechPcmMixerBGSPlayer`, `AudioALSAPlaybackHandlerVoice` and
-all four `Set_BGS_*` / `Set_SpeechCall_*` parameters, so the MT6735/MT6753
-profile applies unchanged; the chip only gets its own profile entry
-(`MT6765 (MediaTek)`) so it can be tuned separately later.  Live calls were
+all four `Set_BGS_*` / `Set_SpeechCall_*` parameters, so its profile
+(`MT6765 (MediaTek)`) starts from the MT6735/MT6753 values, in its own entry so
+the two can be tuned separately.  Two values differ, both measured on the A03s:
+the downlink mutes stay on after a call (only the uplink ones are restored, so
+the end of a call never leaks out of the speaker), and `VOICE_DOWNLINK` is never
+given up for silence, because the other sources read nothing on this HAL.  Live calls were
 confirmed in both directions.  Two notes from that bring-up, in case they recur
 on other MTK phones:
 
@@ -195,13 +200,16 @@ What has actually been checked so far:
 | Galaxy S4 Mini | MSM8960 | LineageOS 16 | fully working, verified on a live call |
 | Pixel 4a | SM7150 | Google | recognised by the check, used by a contributor |
 | Pixel 7 | Tensor G2 (gs201) | LineageOS 24 | fully working, verified on live VoLTE calls (both directions digital, SMS both ways) |
+| Pixel 6a | Tensor G1 (gs101) | Android 17 | contributed; inbound and outbound calls with two-way audio (Pixel 7 profile) |
 | Pixel 10a | Tensor G4 | Google Android 17 | two-way audio on `CP3A.260905.009` with custom module packaging |
 | Galaxy S10e | Exynos 9820 | LineageOS 23.2 | working with `abox_pos.ko`, verified on a live call |
 | OnePlus 9R | SM8250 (kona) | LineageOS 24 | both directions verified on a live call |
+| OnePlus 8T | SM8250 (kona) | LineageOS-based Android 16 | contributed; `tools/check-device.sh` 8/8, two-way audio in both directions |
 | OnePlus 6T | SDM845 | LineageOS 22.2 | inbound and outbound calls verified over VoLTE, two-way audio |
 | OnePlus 7 Pro | SM8150 (msmnile) | LineageOS 24 | inbound and outbound calls verified over VoLTE, two-way audio (SDM845 profile) |
 | Motorola Edge+ 2023 | SM8550 (kalama) | LineageOS 22 | contributed; two-way audio reported working, no mixer controls needed |
 | moto g100 (XT2533-4) | SM7435 (parrot) | Motorola Android 15 | two-way audio manually verified with a privileged KernelSU test build, SIM 1 outbound call tested |
+| Galaxy A03s | MT6765 | Samsung Android 13 | contributed; verified on live calls in both directions |
 
 ### OnePlus 9R (kona)
 

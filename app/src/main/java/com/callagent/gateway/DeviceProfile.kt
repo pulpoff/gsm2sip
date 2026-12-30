@@ -593,8 +593,8 @@ data class DeviceProfile(
                 // Samsung Galaxy S10e Exynos (Exynos 9820)
                 board.contains("exynos9820") || hw.contains("exynos") && model.contains("sm-g970") ->
                     exynos9820()
-		
-		// Snapdragon 710/670.  The audio machine driver calls the card
+
+                // Snapdragon 710/670.  The audio machine driver calls the card
                 // "sdm670-mtp-snd-card" even on a 710 (710 is a binned 670), so
                 // match both.  Mi 8 SE: BOARD="sdm710", DEVICE="sirius".
                 listOf(board, hw, platform, socModel).any {
@@ -648,18 +648,19 @@ data class DeviceProfile(
                 // visible to the app, and Build.FINGERPRINT is the vendor
                 // OnePlus9R_IND string, which does not contain lemonades.
                 // Match the codename where a ROM exposes it, and the 9R
-                // model numbers the app can always read. Another SM8250
-                // stays on genericQualcomm until someone tests it.
+                // model numbers the app can always read. The OnePlus 8T
+                // (kebab, KB200x) is matched the same way (#66). Another
+                // SM8250 stays on genericQualcomm until someone tests it.
                 platform == "kona" && (
                     device == "lemonades" || board == "lemonades" ||
-						device == "kebab" || board == "kebab" || device == "oneplus8t" ||
+                        device == "kebab" || board == "kebab" || device == "oneplus8t" ||
                         model == "le2100" || model == "le2101" ||
-						model == "kb2000" || model == "kb2001" || model == "kb2003" || model == "kb2005" ||
+                        model == "kb2000" || model == "kb2001" || model == "kb2003" || model == "kb2005" ||
                         sysProp("ro.lineage.device").lowercase() == "lemonades" ||
                         sysProp("ro.build.flavor").lowercase().contains("lemonades") ||
-						sysProp("ro.build.flavor").lowercase().contains("kebab") ||
+                        sysProp("ro.build.flavor").lowercase().contains("kebab") ||
                         Build.FINGERPRINT.lowercase().contains("lemonades") ||
-						Build.FINGERPRINT.lowercase().contains("oneplus8t")
+                        Build.FINGERPRINT.lowercase().contains("oneplus8t")
                     ) ->
                     kona()
 
@@ -1424,14 +1425,57 @@ data class DeviceProfile(
             device == "stallion" && model == "pixel 10a" &&
                 soc == "tensor g4" && build == "CP3A.260905.009"
 
-        /** Stock Android 17 exposes the same AoC routes and handset mutes as
-         *  the Pixel 7. Live G.722 calls used 2x capture and +3 dB playback. */
-        internal fun stallion() = tensorGs201().copy(
+        /** Pixel 10a (stallion, Tensor G4), stock Android 17 CP3A.260905.009.
+         *
+         *  The same AoC routes and handset mutes as the Pixel 7
+         *  ([tensorGs201]), so the values start from that profile's, spelled
+         *  out so that a later Pixel 7 change does not move this one.  What
+         *  differs was measured on live G.722 calls (#59): 2x capture with the
+         *  soft limiter on its peaks, and +3 dB on playback. */
+        internal fun stallion(): DeviceProfile {
+            // Mic and earpiece in (0) or out (1) of the call.
+            fun handsetMutes(v: Int) =
+                "tinymix 'Incall Mic Mute' $v 2>/dev/null; tinymix 'Incall Sink Mute' $v 2>/dev/null"
+            return DeviceProfile(
             name = "Pixel 10a (Tensor G4, stallion)",
+            mixerSetupCmd = handsetMutes(1),
+            mixerRestoreCmd = handsetMutes(0),
+            mixerIncallMusicCmd = handsetMutes(1),
+            mixerVerifyCmd = buildString {
+                append("echo -n 'CapStream0='; tinymix 'Incall Capture Stream0' 2>&1; ")
+                append("echo -n 'CapStream1='; tinymix 'Incall Capture Stream1' 2>&1; ")
+                append("echo -n 'PbStream0='; tinymix 'Incall Playback Stream0' 2>&1; ")
+                append("echo -n 'PbStream1='; tinymix 'Incall Playback Stream1' 2>&1; ")
+                append("echo -n 'MicMute='; tinymix 'Incall Mic Mute' 2>&1; ")
+                append("echo -n 'SinkMute='; tinymix 'Incall Sink Mute' 2>&1")
+            },
+            musicVolPercent = 100,
             captureGain = 2,
             softLimitCapture = true,
+            playbackGain = 1,
             playbackGainDb = 3.0,
-        )
+            noiseGateThreshold = 0,
+            echoGateThreshold = 300,
+            doubleTalkRatio = 1.5f,
+            requireSpeakerMode = false,
+            incallMusicParam = "incall_music_enabled",
+            voiceDownlinkWorks = true,
+            playbackLeaksIntoCapture = false,
+            silenceFallback = false,
+            rootCapture = RootCapture(
+                card = 0,
+                device = 20,
+                rate = 48000,
+                setupCmd = "tinymix 'Incall Capture Stream0' DL 2>/dev/null",
+                restoreCmd = "tinymix 'Incall Capture Stream0' Off 2>/dev/null",
+            ),
+            playbackToTelephonyTx = true,
+            incallMusicBeforeTrack = true,
+            playbackStereo = true,
+            routeChangeDelayMs = 500,
+            appopsPropagationMs = 300,
+            )
+        }
 
         /** Google Tensor G2 / gs201 (Pixel 7, LineageOS 24 on Android 17).
          *
@@ -1515,8 +1559,8 @@ data class DeviceProfile(
             appopsPropagationMs = 300,
             )
         }
-	
-	/**
+
+        /**
          * Snapdragon 710/670 (SDM710/SDM670) — Xiaomi Mi 8 SE (sirius).
          * Verified: Android 10, WCD937x + TAS2557 smart-PA on PRI_MI2S.
          *
@@ -1664,7 +1708,13 @@ data class DeviceProfile(
          *  switches. Snapshot those switches before turning them off and put
          *  the same values back: forcing all eight On leaves a switch that
          *  was off by default on after the call. playbackGain stays 1: x2
-         *  already clips into the limiter. */
+         *  already clips into the limiter.
+         *
+         *  OnePlus 8T (kebab, #66): Speaker_Mute_Switch does not reach the
+         *  earpiece and top speaker, which hang off an NXP TFA98xx stereo
+         *  smart PA; 'stereo Stop' 1 1 silences both, and 0 0 after the call
+         *  gives them back.  The control is absent on other kona phones, and
+         *  the writes fail silently there. */
         fun kona() = DeviceProfile(
             name = "SM8250 (kona)",
             mixerSetupCmd = buildString {
@@ -1674,7 +1724,7 @@ data class DeviceProfile(
                     append("tinymix 'DMIC${i}_MIXER Switch' Off 2>/dev/null; ")
                 }
                 append("tinymix 'Speaker_Mute_Switch' On 2>/dev/null; ")
-				append("tinymix 'stereo Stop' 1 1 2>/dev/null; ")
+                append("tinymix 'stereo Stop' 1 1 2>/dev/null; ")
                 for (p in listOf(1, 2, 4, 5, 9)) {
                     append("tinymix 'Incall_Music Audio Mixer MultiMedia$p' 1 1 2>/dev/null; ")
                 }
@@ -1682,6 +1732,7 @@ data class DeviceProfile(
             },
             mixerRestoreCmd = buildString {
                 append("tinymix 'Speaker_Mute_Switch' Off 2>/dev/null; ")
+                append("tinymix 'stereo Stop' 0 0 2>/dev/null; ")
                 for (p in listOf(1, 2, 4, 5, 9)) {
                     append("tinymix 'Incall_Music Audio Mixer MultiMedia$p' 0 0 2>/dev/null; ")
                 }
@@ -1692,7 +1743,7 @@ data class DeviceProfile(
             },
             mixerIncallMusicCmd = buildString {
                 append("tinymix 'Speaker_Mute_Switch' On 2>/dev/null; ")
-				append("tinymix 'stereo Stop' 1 1 2>/dev/null; ")
+                append("tinymix 'stereo Stop' 1 1 2>/dev/null; ")
                 for (p in listOf(1, 2, 4, 5, 9)) {
                     append("tinymix 'Incall_Music Audio Mixer MultiMedia$p' 1 1 2>/dev/null; ")
                 }
@@ -1702,6 +1753,7 @@ data class DeviceProfile(
             },
             mixerVerifyCmd = buildString {
                 append("echo -n 'SpkMute='; tinymix 'Speaker_Mute_Switch' 2>&1; ")
+                append("echo -n 'StereoStop='; tinymix 'stereo Stop' 2>&1; ")
                 append("echo -n 'IncallMM1='; tinymix 'Incall_Music Audio Mixer MultiMedia1' 2>&1; ")
                 append("echo -n 'IncallMM5='; tinymix 'Incall_Music Audio Mixer MultiMedia5' 2>&1; ")
                 append("echo -n 'VocRecCfg='; tinymix 'Voc Rec Config' 2>&1; ")
@@ -1713,7 +1765,7 @@ data class DeviceProfile(
             captureSilenceFrames = 300,
             mixerCaptureCmd = buildString {
                 append("tinymix 'Voc Rec Config' 2 2>/dev/null; ")
-				append("tinymix 'stereo Stop' 1 1 2>/dev/null; ")
+                append("tinymix 'stereo Stop' 1 1 2>/dev/null; ")
                 for (p in listOf(1, 2, 4, 8, 9)) {
                     append("tinymix 'MultiMedia$p Mixer VOC_REC_UL' 0 0 2>/dev/null; ")
                     append("tinymix 'MultiMedia$p Mixer VOC_REC_DL' 1 1 2>/dev/null; ")

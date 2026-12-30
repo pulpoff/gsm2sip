@@ -56,7 +56,7 @@ case "$HW:$BOARD" in
         FAMILY=qualcomm
         echo "Qualcomm audio HAL ($BOARD)"
         ;;
-    *:gs201)
+    *:gs101|*:gs201)
         FAMILY=tensor
         echo "Google Tensor / AoC audio DSP ($BOARD) — profile: Tensor GS201"
         ;;
