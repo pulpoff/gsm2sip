@@ -1032,16 +1032,11 @@ class CallOrchestrator(
                 waitForAudioHalDrain()
             }
             override fun onRtpError(error: String) {
+                // Logged and reported, never a reason to hang up: the parties
+                // end the call, not the gateway.  Profiles that verify their
+                // route (A10, moto g100) keep their audio muted instead.
                 Log.e(TAG, "RTP error: $error")
                 listener?.onError("RTP: $error")
-                if (GsmCallManager.profile.requiresRouteCheck) {
-                    synchronized(this@CallOrchestrator) {
-                        if (generation == gen && activeRtpSession === session) {
-                            val route = if (GsmCallManager.profile.a10Bridge) "A10" else "Telephony"
-                            tearDown("$route audio path unavailable")
-                        }
-                    }
-                }
             }
             override fun onRtpTimeout() {
                 Log.w(TAG, "RTP timeout — no audio from Asterisk, tearing down")

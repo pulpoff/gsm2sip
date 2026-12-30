@@ -30,12 +30,9 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** A missing route is transient only while the streams are first starting. */
-internal fun telephonyRoutesReady(tx: Int?, rx: Int?, wasReady: Boolean, timedOut: Boolean): Boolean {
-    if (tx == AudioDeviceInfo.TYPE_TELEPHONY && rx == AudioDeviceInfo.TYPE_TELEPHONY) return true
-    check(!wasReady && !timedOut) { "Unexpected telephony routes: tx=$tx rx=$rx" }
-    return false
-}
+/** Audio passes only while both streams are actually on the modem. */
+internal fun telephonyRoutesReady(tx: Int?, rx: Int?): Boolean =
+    tx == AudioDeviceInfo.TYPE_TELEPHONY && rx == AudioDeviceInfo.TYPE_TELEPHONY
 
 /**
  * RTP session: handles bidirectional audio between speaker/mic and remote RTP endpoint.
@@ -851,7 +848,6 @@ class RtpSession(
             } catch (e: Exception) {
                 Log.e(TAG, "Telephony capture failed", e)
             }
-            routeReady = false
             if (running.get()) listener?.onRtpError("Telephony capture unavailable")
             return
         }
@@ -1768,23 +1764,34 @@ class RtpSession(
     }
 
     /** Start with silence while the two streams acquire their real routes.
-     *  setPreferredDevice() only acknowledges a request. Check active devices
-     *  off the audio threads and stop the bridge if either leaves telephony. */
+     *  setPreferredDevice() only acknowledges a request, so check the active
+     *  devices off the audio threads.  Whenever either stream is not on the
+     *  modem, the agent is muted and the capture discarded, so nothing plays
+     *  on the handset and the room is never sent; audio resumes once both are
+     *  back.  The call itself is left alone. */
     private fun superviseTelephony() {
         val deadline = SystemClock.elapsedRealtime() + 2000
+        var reported = false
         try {
             while (running.get()) {
-                val tx = audioTrack?.routedDevice
-                val rx = (capture as? AudioRecordSource)?.record?.routedDevice
-                val ready = telephonyRoutesReady(tx?.type, rx?.type, routeReady,
-                    SystemClock.elapsedRealtime() >= deadline)
-                if (ready && !routeReady) Log.i(TAG, "Telephony routes active: tx=${tx?.id} rx=${rx?.id}")
+                val (tx, rx) = try {
+                    audioTrack?.routedDevice to (capture as? AudioRecordSource)?.record?.routedDevice
+                } catch (e: Exception) {
+                    null to null   // a stream mid-release: treat as not routed
+                }
+                val ready = telephonyRoutesReady(tx?.type, rx?.type)
+                if (ready && !routeReady) {
+                    Log.i(TAG, "Telephony routes active: tx=${tx?.id} rx=${rx?.id}")
+                    reported = false
+                } else if (!ready && !reported &&
+                    (routeReady || SystemClock.elapsedRealtime() >= deadline)) {
+                    Log.w(TAG, "Telephony routes not active (tx=${tx?.type} rx=${rx?.type}) — muted until they are")
+                    listener?.onRtpStats("Telephony route unavailable, audio muted")
+                    reported = true
+                }
                 routeReady = ready
                 Thread.sleep(if (routeReady) 100L else 20L)
             }
-        } catch (e: Exception) {
-            routeReady = false
-            if (running.get()) listener?.onRtpError(e.message ?: "Telephony route unavailable")
         } finally {
             routeReady = false
         }

@@ -308,7 +308,9 @@ data class DeviceProfile(
     val playbackToTelephonyTx: Boolean = false,
 
     /** Require the modem on both ends of the bridge. Never substitute a
-     *  microphone or play the peer on the handset if routing fails. */
+     *  microphone or play the peer on the handset if routing fails: audio
+     *  stays muted while either stream is off the modem.  The call is never
+     *  ended for it. */
     val requireTelephonyRoute: Boolean = false,
 
     /** Turn incall_music on before the AudioTrack is created, not after.

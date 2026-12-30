@@ -3,7 +3,6 @@ package com.callagent.gateway
 import android.media.AudioDeviceInfo
 import com.callagent.gateway.rtp.telephonyRoutesReady
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -35,20 +34,12 @@ class ParrotProfileTest {
         assertFalse(DeviceProfile.genericQualcomm().playbackToTelephonyTx)
     }
 
-    @Test fun waitsForBothRoutesAndRejectsAnAcousticFallback() {
+    @Test fun audioPassesOnlyWhileBothRoutesAreOnTheModem() {
         val tel = AudioDeviceInfo.TYPE_TELEPHONY
-        assertFalse(telephonyRoutesReady(null, tel, wasReady = false, timedOut = false))
-        assertFalse(telephonyRoutesReady(tel, null, wasReady = false, timedOut = false))
-        assertTrue(telephonyRoutesReady(tel, tel, wasReady = false, timedOut = false))
-        assertTrue(telephonyRoutesReady(tel, tel, wasReady = true, timedOut = true))
-        assertThrows(IllegalStateException::class.java) {
-            telephonyRoutesReady(tel, null, wasReady = false, timedOut = true)
-        }
-        assertThrows(IllegalStateException::class.java) {
-            telephonyRoutesReady(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, tel, wasReady = true, timedOut = false)
-        }
-        assertThrows(IllegalStateException::class.java) {
-            telephonyRoutesReady(tel, AudioDeviceInfo.TYPE_BUILTIN_MIC, wasReady = true, timedOut = false)
-        }
+        assertFalse(telephonyRoutesReady(null, tel))
+        assertFalse(telephonyRoutesReady(tel, null))
+        assertTrue(telephonyRoutesReady(tel, tel))
+        assertFalse(telephonyRoutesReady(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, tel))
+        assertFalse(telephonyRoutesReady(tel, AudioDeviceInfo.TYPE_BUILTIN_MIC))
     }
 }
