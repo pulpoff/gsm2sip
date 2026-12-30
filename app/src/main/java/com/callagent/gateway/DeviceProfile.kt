@@ -553,11 +553,12 @@ data class DeviceProfile(
                     device == "sunfish" || board == "sunfish" || hw == "sunfish" ->
                     sm6150()
 
-                // Google Tensor G2 (Pixel 7 / 7 Pro / 7a).  An exact match on
-                // the platform name: the SoC is Samsung-derived but the audio
-                // runs on Google's AoC DSP, and the other Tensor generations
-                // (gs101, zuma) are untested, so they are not matched here.
-                platform == "gs201" || socModel == "gs201" ->
+                // Google Tensor G1 / G2 (Pixel 6a / Pixel 7).  An exact match
+                // on the platform name: the SoC is Samsung-derived but the
+                // audio runs on Google's AoC DSP.  Other Tensor generations
+                // (zuma) are untested, so they are not matched here.
+                platform == "gs101" || socModel == "gs101" ||
+                    platform == "gs201" || socModel == "gs201" ->
                     tensorGs201()
 
                 // Snapdragon 865 / kona, checked only on the OnePlus 9R.
