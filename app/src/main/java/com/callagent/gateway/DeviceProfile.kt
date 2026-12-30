@@ -530,8 +530,11 @@ data class DeviceProfile(
                     socMachine.contains("sdm710") || socMachine.contains("sdm670") ->
                     sdm710()
 
-                // Snapdragon 845 with WCD9340 (tavil) — OnePlus 6/6T.
-                platform == "sdm845" || board.contains("sdm845") -> sdm845()
+                // Snapdragon 845 with WCD9340 (tavil) — OnePlus 6/6T.  The
+                // Snapdragon 855 (msmnile, WCD9341 "sm8150-tavil-snd-card",
+                // OnePlus 7 Pro) has the same FE PCMs and mixer controls.
+                platform == "sdm845" || board.contains("sdm845") ||
+                    platform == "msmnile" || board.contains("msmnile") -> sdm845()
 
                 // Snapdragon 7-series (SM6150/SM7150) with WCD9375 codec —
                 // e.g. Poco X3 NFC.  Same incall_music path as MSM8930 but a

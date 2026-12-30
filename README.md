@@ -66,6 +66,7 @@ remote actually offered rather than failing a call over a preference.
 | Samsung Galaxy S10e (`beyond0lte`) | Exynos 9820, CS47L93 | digital, played into the ABOX in place of the mic | digital, tapped off the ABOX downlink | **working** on LineageOS 23.2, with `abox_pos.ko` |
 | OnePlus 9R (`lemonades`) | Qualcomm SM8250 (`kona`) | digital, via `incall_music` → `Telephony Tx` | digital, via `VOICE_DOWNLINK` / `VOC_REC_DL` | both directions verified on LineageOS 24; see [kona](#oneplus-9r-kona) |
 | OnePlus 6T (`fajita`) | Qualcomm SDM845, WCD9340 | digital, via `Incall_Music` (PCM over root) | digital, via `VOC_REC_DL` (PCM over root) | both call directions with two-way audio verified on LineageOS 22.2 over VoLTE, SIM slot 1 only; DTMF and SMS not tested |
+| OnePlus 7 Pro (`guacamole`) | Qualcomm SM8150 (`msmnile`), WCD9341 | digital, via `Incall_Music` (PCM over root, SDM845 profile) | digital, via `VOC_REC_DL` (PCM over root, SDM845 profile) | inbound and outbound calls with two-way audio on LineageOS 24 over VoLTE, SIM slot 1; DTMF and SMS not tested |
 | Motorola Edge+ 2023 | Qualcomm SM8550 (`kalama`), Snapdragon 8 Gen 2 | digital, via `incall_music_uplink` → `Telephony Tx` | digital, via `VOICE_DOWNLINK` | contributed (#49, #50); two-way audio reported working on LineageOS 22, not verified here |
 
 **Galaxy A10 (SM-A105FN).** The profile matches only the tested stock firmware. It waits for Samsung to confirm the call audio route before opening downlink capture and releases capture before restoring the route. An earlier build could crash the Samsung audio service while capture was reading during a route change. Media volume controls the gain of the injected speech, so the profile temporarily raises it during the bridge and restores the previous level at teardown. Incoming cellular calls and other A10 variants and firmware builds need hardware verification.
@@ -170,6 +171,7 @@ What has actually been checked so far:
 | Galaxy S10e | Exynos 9820 | LineageOS 23.2 | working with `abox_pos.ko`, verified on a live call |
 | OnePlus 9R | SM8250 (kona) | LineageOS 24 | both directions verified on a live call |
 | OnePlus 6T | SDM845 | LineageOS 22.2 | inbound and outbound calls verified over VoLTE, two-way audio |
+| OnePlus 7 Pro | SM8150 (msmnile) | LineageOS 24 | inbound and outbound calls verified over VoLTE, two-way audio (SDM845 profile) |
 | Motorola Edge+ 2023 | SM8550 (kalama) | LineageOS 22 | contributed; two-way audio reported working, no mixer controls needed |
 
 ### OnePlus 9R (kona)
@@ -259,7 +261,12 @@ back to the HAL, which on this phone means no call audio).
 - **Device**: one of the [supported devices](#supported-devices), or another
   Qualcomm phone (see [Choosing a device](#choosing-a-device)), with Magisk root
 - **SIM**: SIM card with voice plan
-- **Network**: Stable WiFi connection
+- **Network**: Stable WiFi connection.  Turn WiFi power save off on the
+  gateway phone (`iw dev wlan0 set power_save off` and
+  `cmd wifi force-low-latency-mode enabled`, as root, after every boot).
+  With power save on, the phone only collects packets from the access point
+  when it wakes, which on a OnePlus 7 Pro delayed incoming RTP by 160 ms on
+  average and up to 500 ms; with it off, 2-5 ms on the same LAN
 - **Power**: Always connected to charger
 - **Build host**: Linux with JDK 17+
 
